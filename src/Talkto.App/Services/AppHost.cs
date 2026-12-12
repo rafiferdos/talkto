@@ -58,6 +58,7 @@ internal sealed class AppHost : IDisposable
         Hook.Start();
         Log.Info($"talkto: ready, hotkey {chord}");
         // Nothing is on screen at idle, so a manual launch says which keys to hold. At login it stays quiet.
+        if (Environment.GetCommandLineArgs().Contains("--orb-bench")) new Talkto.App.Views.Orb.OrbSpikeWindow().Activate();
         bool atLogin = Environment.GetCommandLineArgs().Contains("--autostart");
         // A fresh install has no model (the app ships none): on a manual launch, take the user straight to where they get one.
         _ = Task.Run(async () =>

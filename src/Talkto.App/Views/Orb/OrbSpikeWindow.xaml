@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Talkto.App.Views.Orb.OrbSpikeWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:orb="using:Talkto.App.Views.Orb"
+    Title="orb test bench">
+    <Grid Background="#14161C">
+        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <orb:OrbView x:Name="Orb" OrbSize="320" />
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Padding="12" HorizontalAlignment="Center">
+            <Button Content="Idle" Click="Idle_Click" />
+            <Button Content="Listen (fake voice)" Click="Listen_Click" />
+            <Button Content="Think" Click="Think_Click" />
+            <Button Content="Pulse" Click="Pulse_Click" />
+            <Button Content="Happy" Click="Happy_Click" />
+            <Button Content="Sad" Click="Sad_Click" />
+            <Button Content="Angry" Click="Angry_Click" />
+            <Button Content="Default tone" Click="Default_Click" />
+            <Button Content="Restart" Click="Restart_Click" />
+        </StackPanel>
+    </Grid>
+</Window>

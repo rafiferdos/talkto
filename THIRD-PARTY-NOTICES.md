@@ -20,3 +20,5 @@ The app does not include any model weights. You download them from inside the ap
 The glass orb on the Notes page is an original renderer. It was inspired by the "Crystalized Ball" animation by David Haz on React Bits (https://reactbits.dev/animations/crystalized-ball). No React Bits code is included; that project is MIT with the Commons Clause, which does not allow redistributing a ported version.
 
 The note card colours follow the idiom of Google Keep (a set of pastel card colours with dark variants). talkto is not affiliated with Google.
+
+| ComputeSharp.WinUI | Draws the orb on the GPU. Ships. | MIT |

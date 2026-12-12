@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Talkto.App.Views.Orb.OrbView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:cs="using:ComputeSharp.WinUI"
+    IsTabStop="False"
+    AutomationProperties.AccessibilityView="Raw">
+
+    <!-- The orb always sits on the capsule's ink, in light and dark mode, so it needs no theme variants. -->
+    <Grid x:Name="Host" Background="#FF14161C"
+          PointerMoved="Host_PointerMoved" PointerExited="Host_PointerExited" PointerPressed="Host_PointerPressed">
+        <cs:ComputeShaderPanel x:Name="Panel" IsVerticalSyncEnabled="True" HorizontalAlignment="Center" VerticalAlignment="Center" />
+
+        <!-- Fallback when the GPU path cannot start (no DX12, remote desktop, device lost): a still, soft orb. Only shown then. -->
+        <Grid x:Name="Fallback" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Ellipse x:Name="FallbackBody" Width="{x:Bind OrbSize, Mode=OneWay}" Height="{x:Bind OrbSize, Mode=OneWay}" Opacity="0.5">
+                <Ellipse.Fill>
+                    <RadialGradientBrush Center="0.5,0.9" GradientOrigin="0.5,0.9" RadiusX="0.9" RadiusY="0.9">
+                        <GradientStop Offset="0" Color="#665CFFC8" />
+                        <GradientStop Offset="1" Color="#00141C1C" />
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+            <Ellipse Width="{x:Bind OrbSize, Mode=OneWay}" Height="{x:Bind OrbSize, Mode=OneWay}" Stroke="#CC5CFFC8" StrokeThickness="2" />
+        </Grid>
+    </Grid>
+</UserControl>
