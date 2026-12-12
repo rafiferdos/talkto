@@ -1,5 +1,8 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Talkto.App/Talkto.App.csproj">
+      <Platform Project="x64" />
+    </Project>
     <Project Path="src/Talkto.Core/Talkto.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
