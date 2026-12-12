@@ -207,3 +207,37 @@ public class NoteColorsTests
     public void Unknown_names_fall_back_to_the_default_fill()
         => Assert.Equal(NoteColors.Hex("Default", true), NoteColors.Hex("nope", true));
 }
+
+public class NoteMarkdownTests
+{
+    [Fact]
+    public void A_checklist_becomes_a_task_list_with_the_title_and_label_tags()
+    {
+        var n = Note.Blank(NoteKind.List) with
+        {
+            Title = "Groceries", Labels = ["home", "to do"], Tone = "Happy",
+            Items = [new(1, "milk", false), new(2, "eggs", true), new(3, "  ", false)],
+        };
+        var md = Talkto.Core.Export.NoteMarkdown.Render(n);
+        Assert.Contains("tags: [talkto, home, to-do, Happy]", md);
+        Assert.Contains("# Groceries", md);
+        Assert.Contains("- [ ] milk\n- [x] eggs\n", md);
+        Assert.DoesNotContain("- [ ] \n", md);
+    }
+
+    [Fact]
+    public void Export_never_overwrites_and_names_the_file_after_the_note()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "talkto-md-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var n = Note.Blank() with { Title = "Plan: v2?", Body = "hello" };
+            var a = Talkto.Core.Export.NoteMarkdown.Export(n, dir);
+            var b = Talkto.Core.Export.NoteMarkdown.Export(n, dir);
+            Assert.NotEqual(a, b);
+            Assert.Contains("Plan v2", Path.GetFileName(a));
+            Assert.Contains("hello", File.ReadAllText(a));
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+}

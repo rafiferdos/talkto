@@ -44,7 +44,7 @@ public static class MarkdownExporter
         }
     }
 
-    private static string Slug(string text)
+    internal static string Slug(string text, string fallback = "dictation")
     {
         var invalid = new HashSet<char>(Path.GetInvalidFileNameChars()) { '<', '>', ':', '"', '/', '\\', '|', '?', '*' };
         var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Take(7)
@@ -53,6 +53,6 @@ public static class MarkdownExporter
         var s = string.Join(' ', words);
         if (s.Length > 60) s = s[..60];
         s = s.TrimEnd(' ', '.');
-        return s.Length == 0 ? "dictation" : s;
+        return s.Length == 0 ? fallback : s;
     }
 }

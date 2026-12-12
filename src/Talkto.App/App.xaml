@@ -9,6 +9,34 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
 
+            <!-- Notes: Keep's flat canvas. Cards bring their own colours (see NoteColors); these are the page, the search bar, the chrome around the cards. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="NotesCanvasBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="NotesSearchBrush" Color="#F1F3F4" />
+                    <SolidColorBrush x:Key="NotesEdgeBrush" Color="#E0E0E0" />
+                    <SolidColorBrush x:Key="NotesTextBrush" Color="#202124" />
+                    <SolidColorBrush x:Key="NotesSecondaryBrush" Color="#5F6368" />
+                    <SolidColorBrush x:Key="NotesScrimBrush" Color="#99000000" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="NotesCanvasBrush" Color="#202124" />
+                    <SolidColorBrush x:Key="NotesSearchBrush" Color="#525355" />
+                    <SolidColorBrush x:Key="NotesEdgeBrush" Color="#5F6368" />
+                    <SolidColorBrush x:Key="NotesTextBrush" Color="#E8EAED" />
+                    <SolidColorBrush x:Key="NotesSecondaryBrush" Color="#9AA0A6" />
+                    <SolidColorBrush x:Key="NotesScrimBrush" Color="#B3000000" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="NotesCanvasBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="NotesSearchBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="NotesEdgeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="NotesTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="NotesSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="NotesScrimBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
             <!-- A settings row / content card: Fluent card surface, 4px radius, 16px padding. -->
             <Style x:Key="CardStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />

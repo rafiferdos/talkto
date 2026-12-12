@@ -29,6 +29,7 @@ internal sealed partial class SettingsPage : UserControl
         HotkeyButton.Content = S.Hotkey;
         ModelTitle.Text = "Speech model: " + EngineModels.DisplayName(EngineModels.FromChoice(S.Model));
         HandsFreeToggle.IsOn = S.HandsFree;
+        ThemeBox.SelectedItem = ThemeBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == S.Theme) ?? ThemeBox.Items[0];
         LanguageBox.SelectedItem = LanguageBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == S.Language) ?? LanguageBox.Items[0];
         ExportPath.Text = string.IsNullOrWhiteSpace(S.ExportFolder) ? "Not set. You'll be asked the first time you export." : S.ExportFolder;
 
@@ -103,6 +104,12 @@ internal sealed partial class SettingsPage : UserControl
     {
         if (_loading) return;
         S.HandsFree = HandsFreeToggle.IsOn; _host.Hook.HandsFree = S.HandsFree; _host.SaveSettings();
+    }
+
+    private void Theme_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || ThemeBox.SelectedItem is not ComboBoxItem item) return;
+        S.Theme = (string)item.Tag; _host.SaveSettings(); _window.ApplyTheme();
     }
 
     private void Language_SelectionChanged(object sender, SelectionChangedEventArgs e)

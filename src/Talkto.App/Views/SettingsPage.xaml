@@ -71,6 +71,23 @@
                 </Grid>
             </Border>
 
+            <TextBlock Text="Appearance" Style="{StaticResource SectionHeaderStyle}" />
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Theme" />
+                        <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="Follow Windows, or always light or dark. Notes change colour with it." />
+                    </StackPanel>
+                    <ComboBox x:Name="ThemeBox" Grid.Column="1" MinWidth="200" SelectionChanged="Theme_SelectionChanged" AutomationProperties.Name="Theme">
+                        <ComboBoxItem Content="Use Windows setting" Tag="system" />
+                        <ComboBoxItem Content="Light" Tag="light" />
+                        <ComboBoxItem Content="Dark" Tag="dark" />
+                    </ComboBox>
+                </Grid>
+            </Border>
+
             <TextBlock Text="Output" Style="{StaticResource SectionHeaderStyle}" />
 
             <Border Style="{StaticResource CardStyle}">

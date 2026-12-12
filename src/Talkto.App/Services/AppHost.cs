@@ -2,6 +2,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Talkto.App.Views;
 using Talkto.Core.Hotkeys;
+using Talkto.Core.Notes;
 using Talkto.Core.Settings;
 using Talkto.Core.Storage;
 
@@ -16,6 +17,7 @@ internal sealed class AppHost : IDisposable
 
     public AppSettings Settings { get; private set; } = new();
     public DictationStore Store { get; private set; } = null!;
+    public NoteStore Notes { get; private set; } = null!;
     public HotkeyHook Hook { get; private set; } = null!;
     public DictationController Controller { get; private set; } = null!;
     private EngineHost Engine { get; } = new();
@@ -29,6 +31,8 @@ internal sealed class AppHost : IDisposable
         Log.Info("talkto: starting");
         Settings = SettingsStore.Load(Paths.SettingsFile);
         Store = new DictationStore(Paths.Db);
+        Notes = new NoteStore(Paths.Db);
+        PurgeOldTrash();
 
         var chord = Chord.TryParse(Settings.Hotkey, out var c) ? c : Chord.Default;
         Pill = new PillWindow(Settings.PillAnchorX, Settings.PillAnchorY, chord.ToString());
@@ -50,7 +54,7 @@ internal sealed class AppHost : IDisposable
         Audio.Level += Pill.PushLevel;
         Pill.RestingState = () => Controller.Paused ? PillState.Paused : PillState.Idle;
 
-        Tray.OpenRequested += () => ShowMain(MainPage.History);
+        Tray.OpenRequested += () => ShowMain(MainPage.Notes);
         Tray.SettingsRequested += () => ShowMain(MainPage.Settings);
         Tray.PauseToggled += paused => Controller.SetPaused(paused);
         Tray.QuitRequested += Quit;
@@ -81,6 +85,28 @@ internal sealed class AppHost : IDisposable
     {
         try { StartupRegistration.AddAutostartArgument(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Log.Info("startup: could not refresh the login entry: " + e.Message); }
+    }
+
+    /// <summary>Raised on the UI thread after notes changed anywhere (a voice note arrived, another window edited one).</summary>
+    public event Action? NotesChanged;
+    public void RaiseNotesChanged() => _ui.TryEnqueue(() => NotesChanged?.Invoke());
+
+    /// <summary>Notes stay in the trash for 7 days, as in Keep; then they and their files go.</summary>
+    private void PurgeOldTrash()
+    {
+        try { DeleteFiles(Notes.PurgeTrash(TimeSpan.FromDays(7))); }
+        catch (Exception e) when (e is Microsoft.Data.Sqlite.SqliteException or IOException) { Log.Info("notes: could not empty the old trash: " + e.Message); }
+    }
+
+    /// <summary>Deletes audio and image files that belonged to a removed note. Only ever touches files inside the app's data folder.</summary>
+    public static void DeleteFiles(IEnumerable<string> paths)
+    {
+        foreach (var f in paths)
+        {
+            if (!Paths.IsInsideData(f)) { Log.Info("notes: refusing to delete a file outside the data folder: " + f); continue; }
+            try { File.Delete(f); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Info("notes: could not delete " + f + ": " + e.Message); }
+        }
     }
 
     public void SaveSettings()
@@ -149,8 +175,9 @@ internal sealed class AppHost : IDisposable
         Controller?.Dispose();
         Tray?.Dispose();
         Engine.Dispose();
+        Notes?.Dispose();
         Store?.Dispose();
     }
 }
 
-internal enum MainPage { History, WordList, Models, Settings }
+internal enum MainPage { Notes, Archive, Trash, History, WordList, Models, Settings }

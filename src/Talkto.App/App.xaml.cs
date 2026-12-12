@@ -48,7 +48,7 @@ public partial class App : Application
     private void WatchForSecondLaunch()
     {
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
-        var thread = new Thread(() => { while (_showEvent.WaitOne()) _host?.ShowMain(MainPage.History); }) { IsBackground = true, Name = "show-main-signal" };
+        var thread = new Thread(() => { while (_showEvent.WaitOne()) _host?.ShowMain(MainPage.Notes); }) { IsBackground = true, Name = "show-main-signal" };
         thread.Start();
     }
 

@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Talkto.App.Views.Notes.NoteEditor"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Talkto.App.Views.Notes"
+    IsTabStop="False">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <!-- Borderless text boxes that sit on the note's colour, in the note's text colour. -->
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="EdText" Color="#202124" />
+                    <SolidColorBrush x:Key="EdSecondary" Color="#34373A" />
+                    <SolidColorBrush x:Key="TextControlForeground" Color="#202124" />
+                    <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#202124" />
+                    <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#202124" />
+                    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#5F6368" />
+                    <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#5F6368" />
+                    <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#5F6368" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="EdText" Color="#E8EAED" />
+                    <SolidColorBrush x:Key="EdSecondary" Color="#D2D5D9" />
+                    <SolidColorBrush x:Key="TextControlForeground" Color="#E8EAED" />
+                    <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#E8EAED" />
+                    <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#E8EAED" />
+                    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#9AA0A6" />
+                    <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#9AA0A6" />
+                    <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#9AA0A6" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="EdText" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="EdSecondary" Color="{ThemeResource SystemColorWindowTextColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+            <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+            <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="Transparent" />
+            <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+            <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+            <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+
+            <Style x:Key="EdTool" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Width" Value="36" />
+                <Setter Property="Height" Value="36" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="CornerRadius" Value="18" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Border x:Name="Sheet" CornerRadius="12" BorderThickness="1" MinWidth="340" AllowDrop="True" DragOver="Sheet_DragOver" Drop="Sheet_Drop"
+            KeyDown="Sheet_KeyDown">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- A note in the trash can't be edited: say so, and offer the two ways out. -->
+            <Grid x:Name="TrashBanner" Visibility="Collapsed" Padding="16,8,8,8" ColumnSpacing="8">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBlock Text="This note is in the trash. Restore it to edit." VerticalAlignment="Center" FontSize="13" Foreground="{ThemeResource EdSecondary}" />
+                <Button Grid.Column="1" Content="Restore" Click="Restore_Click" />
+                <Button Grid.Column="2" Content="Delete forever" Click="DeleteForever_Click" />
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" MaxHeight="560" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <ItemsControl x:Name="ImageStrip" Visibility="Collapsed">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Orientation="Vertical" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="local:ImageVm">
+                                <Grid Margin="0,0,0,2">
+                                    <Image Source="{x:Bind Source}" Stretch="UniformToFill" MaxHeight="300" Tag="{x:Bind}" Tapped="Image_Tapped" AutomationProperties.Name="Picture in this note. Press to open." />
+                                    <Button Tag="{x:Bind}" Click="RemoveImage_Click" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" Width="32" Height="32" Padding="0"
+                                            CornerRadius="16" AutomationProperties.Name="Remove picture" ToolTipService.ToolTip="Remove picture">
+                                        <FontIcon Glyph="&#xE711;" FontSize="12" />
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <Grid Margin="12,10,12,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBox x:Name="TitleBox" PlaceholderText="Title" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" AcceptsReturn="False" TextChanged="Edited"
+                                 AutomationProperties.Name="Note title" KeyDown="TitleBox_KeyDown" />
+                        <Button x:Name="PinBtn" Grid.Column="1" Style="{StaticResource EdTool}" Click="Pin_Click" VerticalAlignment="Top">
+                            <FontIcon x:Name="PinIcon" Glyph="&#xE718;" FontSize="16" Foreground="{ThemeResource EdText}" />
+                        </Button>
+                    </Grid>
+
+                    <TextBox x:Name="BodyBox" Margin="12,0,12,4" PlaceholderText="Take a note..." AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96" FontSize="14"
+                             TextChanged="Edited" AutomationProperties.Name="Note text" />
+
+                    <StackPanel x:Name="ListPanel" Margin="12,0,12,4" Visibility="Collapsed">
+                        <ItemsControl x:Name="OpenItems">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="local:EditItem">
+                                    <Grid ColumnSpacing="2">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <CheckBox Tag="{x:Bind}" IsChecked="{x:Bind Checked, Mode=TwoWay}" Click="ItemCheck_Click" MinWidth="0" Padding="0" Width="32"
+                                                  AutomationProperties.Name="Done" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1" Tag="{x:Bind}" Text="{x:Bind Text, Mode=TwoWay}" TextWrapping="Wrap" AcceptsReturn="False" PlaceholderText="List item"
+                                                 KeyDown="ItemBox_KeyDown" TextChanged="Edited" AutomationProperties.Name="List item" />
+                                        <Button Grid.Column="2" Tag="{x:Bind}" Click="RemoveItem_Click" Style="{StaticResource EdTool}" Width="30" Height="30" AutomationProperties.Name="Remove item">
+                                            <FontIcon Glyph="&#xE711;" FontSize="11" Foreground="{ThemeResource EdSecondary}" />
+                                        </Button>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button x:Name="AddItemBtn" Click="AddItem_Click" HorizontalAlignment="Left" Background="Transparent" BorderThickness="0" Padding="8,6">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon Glyph="&#xE710;" FontSize="14" Foreground="{ThemeResource EdSecondary}" />
+                                <TextBlock Text="List item" Foreground="{ThemeResource EdSecondary}" />
+                            </StackPanel>
+                        </Button>
+                        <Expander x:Name="DoneExpander" Header="Completed items" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="Collapsed" Margin="0,4,0,0">
+                            <ItemsControl x:Name="DoneItems">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="local:EditItem">
+                                        <Grid ColumnSpacing="2">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <CheckBox Tag="{x:Bind}" IsChecked="{x:Bind Checked, Mode=TwoWay}" Click="ItemCheck_Click" MinWidth="0" Padding="0" Width="32" AutomationProperties.Name="Done" VerticalAlignment="Center" />
+                                            <TextBox Grid.Column="1" Tag="{x:Bind}" Text="{x:Bind Text, Mode=TwoWay}" TextWrapping="Wrap" AcceptsReturn="False"
+                                                     Opacity="0.7" TextChanged="Edited" AutomationProperties.Name="Completed item" />
+                                            <Button Grid.Column="2" Tag="{x:Bind}" Click="RemoveItem_Click" Style="{StaticResource EdTool}" Width="30" Height="30" AutomationProperties.Name="Remove item">
+                                                <FontIcon Glyph="&#xE711;" FontSize="11" Foreground="{ThemeResource EdSecondary}" />
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Expander>
+                    </StackPanel>
+
+                    <!-- A voice note: how it sounded (tone, emphasis, pauses, sounds), and the recording. -->
+                    <StackPanel x:Name="VoicePanel" Margin="16,4,16,8" Spacing="8" Visibility="Collapsed">
+                        <StackPanel x:Name="AudioRow" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                            <Button x:Name="PlayBtn" Style="{StaticResource EdTool}" Click="Play_Click" AutomationProperties.Name="Play recording">
+                                <FontIcon x:Name="PlayIcon" Glyph="&#xE768;" FontSize="16" Foreground="{ThemeResource EdText}" />
+                            </Button>
+                            <Slider x:Name="Seek" Width="240" Minimum="0" Maximum="1" StepFrequency="0.01" ValueChanged="Seek_ValueChanged" VerticalAlignment="Center" AutomationProperties.Name="Position in the recording" />
+                            <TextBlock x:Name="TimeText" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource EdSecondary}" />
+                        </StackPanel>
+                        <Expander x:Name="SoundExpander" Header="How it sounded" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="Collapsed">
+                            <StackPanel Spacing="8">
+                                <RichTextBlock x:Name="Annotated" TextWrapping="Wrap" FontSize="14" LineHeight="26" Foreground="{ThemeResource EdText}" IsTextSelectionEnabled="True">
+                                    <Paragraph x:Name="AnnotatedPara" />
+                                </RichTextBlock>
+                                <StackPanel x:Name="ToneChips" Orientation="Horizontal" Spacing="6" />
+                                <TextBlock x:Name="AccentText" FontSize="12" Foreground="{ThemeResource EdSecondary}" />
+                            </StackPanel>
+                        </Expander>
+                        <TextBlock x:Name="NoToneText" FontSize="12" Foreground="{ThemeResource EdSecondary}" TextWrapping="Wrap" Visibility="Collapsed" />
+                    </StackPanel>
+
+                    <ItemsControl x:Name="LabelChips" Margin="12,0,12,8" Visibility="Collapsed">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <Border CornerRadius="12" Padding="10,3" BorderThickness="1" BorderBrush="{ThemeResource EdSecondary}">
+                                    <TextBlock Text="{x:Bind}" FontSize="12" Foreground="{ThemeResource EdText}" />
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+
+            <Grid x:Name="Bar" Grid.Row="2" Padding="8,2,12,6" ColumnSpacing="0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel x:Name="Tools" Orientation="Horizontal" Spacing="0">
+                    <Button Style="{StaticResource EdTool}" Click="Palette_Click" AutomationProperties.Name="Change colour" ToolTipService.ToolTip="Change colour"><FontIcon Glyph="&#xE790;" FontSize="15" Foreground="{ThemeResource EdText}" /></Button>
+                    <Button Style="{StaticResource EdTool}" Click="Label_Click" AutomationProperties.Name="Labels" ToolTipService.ToolTip="Labels"><FontIcon Glyph="&#xE8EC;" FontSize="15" Foreground="{ThemeResource EdText}" /></Button>
+                    <Button Style="{StaticResource EdTool}" Click="Image_Click" AutomationProperties.Name="Add picture" ToolTipService.ToolTip="Add picture (or paste or drop one)"><FontIcon Glyph="&#xEB9F;" FontSize="15" Foreground="{ThemeResource EdText}" /></Button>
+                    <Button x:Name="MicBtn" Style="{StaticResource EdTool}" Click="Mic_Click" Visibility="Collapsed" AutomationProperties.Name="Dictate into this note" ToolTipService.ToolTip="Dictate into this note"><FontIcon x:Name="MicIcon" Glyph="&#xE720;" FontSize="15" Foreground="{ThemeResource EdText}" /></Button>
+                    <Button x:Name="ArchiveBtn" Style="{StaticResource EdTool}" Click="Archive_Click" AutomationProperties.Name="Archive" ToolTipService.ToolTip="Archive"><FontIcon x:Name="ArchiveIcon" Glyph="&#xE7B8;" FontSize="15" Foreground="{ThemeResource EdText}" /></Button>
+                    <Button Style="{StaticResource EdTool}" Click="Delete_Click" AutomationProperties.Name="Delete" ToolTipService.ToolTip="Delete"><FontIcon Glyph="&#xE74D;" FontSize="15" Foreground="{ThemeResource EdText}" /></Button>
+                    <Button Style="{StaticResource EdTool}" Click="More_Click" AutomationProperties.Name="More" ToolTipService.ToolTip="More"><FontIcon Glyph="&#xE712;" FontSize="15" Foreground="{ThemeResource EdText}" /></Button>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+                    <TextBlock x:Name="EditedText" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource EdSecondary}" />
+                    <Button Content="Close" Click="Close_Click" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource EdText}" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

@@ -6,11 +6,21 @@ namespace Talkto.App.Services;
 
 internal static class Paths
 {
-    public static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "talkto");
+    /// <summary>The data folder. TALKTO_DATA (a full path) replaces it: a test hook so a test run never touches real notes or history.</summary>
+    public static readonly string Root = Environment.GetEnvironmentVariable("TALKTO_DATA") is { Length: > 0 } d && Path.IsPathFullyQualified(d)
+        ? d : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "talkto");
     public static string Db => Path.Combine(Root, "talkto.db");
     public static string SettingsFile => Path.Combine(Root, "settings.json");
     public static string LogFile => Path.Combine(Root, "logs", "talkto.log");
     public static string AudioDir => Path.Combine(Root, "audio");
+    public static string ImagesDir => Path.Combine(Root, "images");
+
+    /// <summary>True if the file lives under the app's own data folder. Stored paths are only ever deleted when this holds.</summary>
+    public static bool IsInsideData(string path)
+    {
+        try { return Path.GetFullPath(path).StartsWith(Path.GetFullPath(Root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+    }
 
     /// <summary>Folder holding multimodal.exe: installed copy first, then the repo build for development.</summary>
     public static string? EngineBin()
