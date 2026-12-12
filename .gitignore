@@ -1,0 +1,9 @@
+engine/
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+artifacts/
+*.wav
+!tests/fixtures/*.wav
