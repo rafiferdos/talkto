@@ -5,7 +5,7 @@ public enum HotkeyAction { None, Start, Stop, Cancel }
 /// <summary>A hold-to-talk chord: modifiers, optionally plus one main key. Modifier-only chords need at least two.</summary>
 public sealed record Chord(bool Ctrl, bool Win, bool Alt, bool Shift, int Key)
 {
-    public const int VkShift = 0x10, VkCtrl = 0x11, VkAlt = 0x12, VkWin = 0x5B;
+    public const int VkShift = 0x10, VkCtrl = 0x11, VkAlt = 0x12, VkWin = 0x5B, VkEsc = 0x1B;
     public static Chord Default { get; } = new(true, true, false, false, 0);
 
     public bool UsesWin => Win;
@@ -34,6 +34,14 @@ public sealed record Chord(bool Ctrl, bool Win, bool Alt, bool Shift, int Key)
         0x5C => VkWin,
         _ => vk,
     };
+
+    /// <summary>The chord formed by a set of pressed keys (left/right variants allowed); the first non-modifier key is the main key.</summary>
+    public static Chord FromKeys(IEnumerable<int> pressed)
+    {
+        var keys = pressed.Select(Normalize).ToHashSet();
+        var main = keys.FirstOrDefault(k => k is not (VkCtrl or VkWin or VkAlt or VkShift));
+        return new Chord(keys.Contains(VkCtrl), keys.Contains(VkWin), keys.Contains(VkAlt), keys.Contains(VkShift), main);
+    }
 
     public static Chord Parse(string text) =>
         TryParse(text, out var c) ? c : throw new FormatException($"'{text}' is not a valid shortcut.");
@@ -101,14 +109,13 @@ public sealed class HotkeyStateMachine(Chord chord)
 
     private readonly HashSet<int> _down = [];
     private State _state = State.Idle;
-    private Chord _chord = chord;
     private IReadOnlySet<int> _keys = chord.Keys;
 
     public Chord Chord
     {
-        get => _chord;
-        set { _chord = value; _keys = value.Keys; _state = State.Idle; }
-    }
+        get;
+        set { field = value; _keys = value.Keys; _state = State.Idle; }
+    } = chord;
 
     public bool IsActive => _state == State.Active;
 

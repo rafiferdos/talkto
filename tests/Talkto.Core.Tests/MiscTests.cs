@@ -34,6 +34,8 @@ public class WavWriterTests
         var bytes = WavWriter.ToWavBytes(pcm);
         Assert.Equal(44 + pcm.Length, bytes.Length);
         Assert.Equal(3000, WavWriter.DurationMs(pcm.Length));
+        Assert.Equal(WavWriter.HeaderSize, bytes.Length - pcm.Length);
+        Assert.Equal(WavWriter.SampleRate * 2, WavWriter.BytesPerSecond);
 
         var path = Path.Combine(Path.GetTempPath(), "talkto-" + Guid.NewGuid().ToString("N") + ".wav");
         try { WavWriter.Write(path, pcm); Assert.Equal(bytes, File.ReadAllBytes(path)); }

@@ -85,6 +85,16 @@ public class EngineClientTests
     }
 
     [Theory]
+    [InlineData(EngineModels.Small, "small", "Small")]
+    [InlineData(EngineModels.Medium, "medium", "Medium")]
+    [InlineData("something-else", "small", "something-else")]
+    public void Engine_name_maps_back_to_choice_and_display_name(string engineName, string choice, string display)
+    {
+        Assert.Equal(choice, EngineModels.ToChoice(engineName));
+        Assert.Equal(display, EngineModels.DisplayName(engineName));
+    }
+
+    [Theory]
     [InlineData("small", EngineModels.Small)]
     [InlineData("Medium", EngineModels.Medium)]
     [InlineData("garbage", EngineModels.Small)]

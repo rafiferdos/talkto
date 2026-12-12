@@ -7,10 +7,13 @@ namespace Talkto.Core.Audio;
 public static class WavWriter
 {
     public const int SampleRate = 16000;
+    public const int HeaderSize = 44;
+    /// <summary>16-bit mono: two bytes per sample.</summary>
+    public const int BytesPerSecond = SampleRate * 2;
 
     public static byte[] Header(int dataBytes, int sampleRate = SampleRate)
     {
-        var h = new byte[44];
+        var h = new byte[HeaderSize];
         Encoding.ASCII.GetBytes("RIFF").CopyTo(h, 0);
         BinaryPrimitives.WriteInt32LittleEndian(h.AsSpan(4), 36 + dataBytes);
         Encoding.ASCII.GetBytes("WAVEfmt ").CopyTo(h, 8);
@@ -28,9 +31,9 @@ public static class WavWriter
 
     public static byte[] ToWavBytes(ReadOnlySpan<byte> pcm16, int sampleRate = SampleRate)
     {
-        var all = new byte[44 + pcm16.Length];
+        var all = new byte[HeaderSize + pcm16.Length];
         Header(pcm16.Length, sampleRate).CopyTo(all, 0);
-        pcm16.CopyTo(all.AsSpan(44));
+        pcm16.CopyTo(all.AsSpan(HeaderSize));
         return all;
     }
 

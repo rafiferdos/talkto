@@ -24,7 +24,7 @@ public sealed class DictationStore : IDisposable
         if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } dir) Directory.CreateDirectory(dir);
         _db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         _db.Open();
-        Exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
+        ExecNonQuery("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
         Migrate();
     }
 
@@ -33,7 +33,7 @@ public sealed class DictationStore : IDisposable
         var v = Convert.ToInt32(Scalar("PRAGMA user_version;"), CultureInfo.InvariantCulture);
         if (v < 1)
         {
-            Exec("""
+            ExecNonQuery("""
                 CREATE TABLE dictations(
                   id INTEGER PRIMARY KEY AUTOINCREMENT, created_utc TEXT NOT NULL, duration_ms INTEGER NOT NULL,
                   raw_text TEXT NOT NULL, text TEXT NOT NULL, tags_json TEXT NOT NULL, model TEXT NOT NULL,
@@ -137,15 +137,18 @@ public sealed class DictationStore : IDisposable
                 return Convert.ToInt64(c.ExecuteScalar(), CultureInfo.InvariantCulture);
             }
         }
-        catch (SqliteException e) when (e.SqliteErrorCode == 19) { throw new ArgumentException($"'{find}' is already in the word list.", nameof(find)); }
+        catch (SqliteException e) when (IsUniqueViolation(e)) { throw DuplicateWord(find); }
     }
 
     public void UpdateWord(long id, string find, string replace)
     {
         RequireFind(find);
         try { ExecNonQuery("UPDATE words SET find=$f, replace=$r WHERE id=$id", ("$f", find), ("$r", replace), ("$id", id)); }
-        catch (SqliteException e) when (e.SqliteErrorCode == 19) { throw new ArgumentException($"'{find}' is already in the word list.", nameof(find)); }
+        catch (SqliteException e) when (IsUniqueViolation(e)) { throw DuplicateWord(find); }
     }
+
+    private static bool IsUniqueViolation(SqliteException e) => e.SqliteErrorCode == 19; // SQLITE_CONSTRAINT
+    private static ArgumentException DuplicateWord(string find) => new($"'{find}' is already in the word list.", nameof(find));
 
     public void DeleteWord(long id) => ExecNonQuery("DELETE FROM words WHERE id=$id", ("$id", id));
 
@@ -165,7 +168,6 @@ public sealed class DictationStore : IDisposable
         }
     }
 
-    private void Exec(string sql) { lock (_gate) { using var c = _db.CreateCommand(); c.CommandText = sql; c.ExecuteNonQuery(); } }
     private object? Scalar(string sql) { lock (_gate) { using var c = _db.CreateCommand(); c.CommandText = sql; return c.ExecuteScalar(); } }
 
     public void Dispose() { lock (_gate) _db.Dispose(); }

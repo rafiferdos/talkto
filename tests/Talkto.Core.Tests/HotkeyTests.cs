@@ -139,6 +139,15 @@ public class HotkeyTests
     }
 
     [Fact]
+    public void FromKeys_builds_the_chord_from_pressed_keys_ignoring_left_right_and_extra_keys()
+    {
+        Assert.Equal("Ctrl+Win", Chord.FromKeys([LCtrl, RWin]).ToString());
+        Assert.Equal("Ctrl+Shift+Space", Chord.FromKeys([RCtrl, LShift, Space]).ToString());
+        Assert.Equal("Alt+F9", Chord.FromKeys([LAlt, F9]).ToString());
+        Assert.Equal(0, Chord.FromKeys([LCtrl]).Key);
+    }
+
+    [Fact]
     public void Win_chords_are_flagged_so_the_start_menu_can_be_suppressed()
     {
         Assert.True(Chord.Parse("Ctrl+Win").UsesWin);
