@@ -20,7 +20,7 @@ internal sealed class Paster(HWND owner)
     private readonly uint _fmtHistory = PInvoke.RegisterClipboardFormat("CanIncludeInClipboardHistory");
     private readonly uint _fmtCloud = PInvoke.RegisterClipboardFormat("CanUploadToCloudClipboard");
 
-    public async Task PasteAsync(string text, CancellationToken ct = default)
+    public async Task PasteAsync(string text, Action? onSent = null, CancellationToken ct = default)
     {
         if (text.Length == 0) return;
         await WaitModifiersReleasedAsync(ct).ConfigureAwait(false);
@@ -29,6 +29,7 @@ internal sealed class Paster(HWND owner)
         SetText(text);
         var seq = PInvoke.GetClipboardSequenceNumber();
         SendCtrlV();
+        onSent?.Invoke();
         await Task.Delay(RestoreDelayMs, ct).ConfigureAwait(false);
 
         // If something else changed the clipboard meanwhile (the user copied), don't clobber their newer copy.
