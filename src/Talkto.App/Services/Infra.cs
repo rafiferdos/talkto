@@ -15,11 +15,14 @@ internal static class Paths
     /// <summary>Folder holding multimodal.exe: installed copy first, then the repo build for development.</summary>
     public static string? EngineBin()
     {
-        var env = Environment.GetEnvironmentVariable("TALKTO_ENGINE_DIR");
-        if (!string.IsNullOrEmpty(env) && File.Exists(Path.Combine(env, "multimodal.exe"))) return env;
-
+        // Release builds only ever run the engine shipped next to the exe: never search parent folders or the
+        // environment, or a planted multimodal.exe could be executed.
         var installed = Path.Combine(AppContext.BaseDirectory, "engine", "bin", "Release");
         if (File.Exists(Path.Combine(installed, "multimodal.exe"))) return installed;
+
+#if DEBUG
+        var env = Environment.GetEnvironmentVariable("TALKTO_ENGINE_DIR");
+        if (!string.IsNullOrEmpty(env) && File.Exists(Path.Combine(env, "multimodal.exe"))) return env;
 
         // Dev: walk up from the build output to the repo's engine build.
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -28,6 +31,7 @@ internal static class Paths
             var dev = Path.Combine(dir.FullName, "engine", "build-engine", "bin", "Release");
             if (File.Exists(Path.Combine(dev, "multimodal.exe"))) return dev;
         }
+#endif
         return null;
     }
 }
