@@ -9,6 +9,7 @@ talkto is built on the work of others. Nothing here is redistributed with the ap
 | Windows App SDK / WinUI 3 | UI. Ships (self-contained). | MIT / Microsoft licence terms |
 | NAudio | Microphone capture. Ships. | MIT |
 | Microsoft.Data.Sqlite | History and notes storage. Ships. | MIT |
+| ComputeSharp.WinUI | Draws the orb on the GPU. Ships. | MIT |
 | CsWin32, CommunityToolkit.Mvvm | Build-time and small helpers. | MIT |
 
 ## Speech models (not shipped)
@@ -20,5 +21,3 @@ The app does not include any model weights. You download them from inside the ap
 The glass orb on the Notes page is an original renderer. It was inspired by the "Crystalized Ball" animation by David Haz on React Bits (https://reactbits.dev/animations/crystalized-ball). No React Bits code is included; that project is MIT with the Commons Clause, which does not allow redistributing a ported version.
 
 The note card colours follow the idiom of Google Keep (a set of pastel card colours with dark variants). talkto is not affiliated with Google.
-
-| ComputeSharp.WinUI | Draws the orb on the GPU. Ships. | MIT |
