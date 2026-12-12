@@ -49,8 +49,17 @@ Run cmake @('--install', $dep, '--config', 'Release', '--component', 'sdk', '--p
 
 # 4. multimodal (CLI) + multimodal-server with the kitten_asr plugin
 Run cmake @('--preset', 'windows-cpu', '-S', $root, '-B', $app, '-DMM_MODELS=stub;kitten_asr',
-    "-DCMAKE_TOOLCHAIN_FILE=$vcpkg\scripts\buildsystems\vcpkg.cmake", "-DMM_KITTEN_ASR_ROOT=$sdk")
+    "-DCMAKE_TOOLCHAIN_FILE=$vcpkg\scripts\buildsystems\vcpkg.cmake", "-DMM_KITTEN_ASR_ROOT=$sdk",
+    '-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /GR /bigobj')  # server.cc hits MSVC C1128 without /bigobj
 Run cmake @('--build', $app, '--config', 'Release', '--parallel', $Jobs, '--target', 'multimodal', 'multimodal-server')
+
+# 5. Runtime layout the server expects: kasr.dll beside the exe, lanes.json at <bin>/../share/multimodal/.
+# Without lanes.json the server only knows the stub models ("lanes.json has no active backend").
+$bin = Join-Path $app 'bin\Release'
+Copy-Item "$sdk\bin\kasr.dll" $bin -Force
+$lanesDir = Join-Path $app 'bin\share\multimodal'
+New-Item -ItemType Directory -Force $lanesDir | Out-Null
+Copy-Item "$root\config\lanes.json" $lanesDir -Force
 
 Write-Host "`nDone. Binaries:" -ForegroundColor Green
 Get-ChildItem "$app\bin\Release" -Filter *.exe -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
