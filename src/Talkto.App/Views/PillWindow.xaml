@@ -21,7 +21,15 @@
         <StackPanel x:Name="ListeningView" Orientation="Horizontal" Spacing="12"
                     HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0">
             <Ellipse x:Name="RecDot" Width="9" Height="9" Fill="{ThemeResource SystemFillColorCriticalBrush}" VerticalAlignment="Center" />
-            <StackPanel x:Name="Bars" Orientation="Horizontal" Spacing="3" Height="26" VerticalAlignment="Center" />
+            <StackPanel x:Name="Bars" Orientation="Horizontal" Spacing="3" Height="26" VerticalAlignment="Center">
+                <Rectangle x:Name="Bar0" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+                <Rectangle x:Name="Bar1" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+                <Rectangle x:Name="Bar2" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+                <Rectangle x:Name="Bar3" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+                <Rectangle x:Name="Bar4" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+                <Rectangle x:Name="Bar5" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+                <Rectangle x:Name="Bar6" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+            </StackPanel>
             <TextBlock x:Name="Elapsed" Text="0:00" FontSize="12" VerticalAlignment="Center"
                        Foreground="{ThemeResource TextFillColorPrimaryBrush}" MinWidth="28" />
         </StackPanel>
@@ -36,7 +44,10 @@
         <!-- Done / error -->
         <StackPanel x:Name="MessageView" Orientation="Horizontal" Spacing="8" Margin="14,0"
                     HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0">
-            <FontIcon x:Name="MsgIcon" Glyph="&#xE73E;" FontSize="14" />
+            <Grid>
+                <FontIcon x:Name="OkIcon" Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                <FontIcon x:Name="ErrIcon" Glyph="&#xE783;" FontSize="14" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="Collapsed" />
+            </Grid>
             <TextBlock x:Name="MsgText" FontSize="12" MaxLines="1" TextTrimming="CharacterEllipsis" MaxWidth="170"
                        Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
         </StackPanel>

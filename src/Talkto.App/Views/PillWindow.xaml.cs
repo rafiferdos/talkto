@@ -27,7 +27,7 @@ internal sealed partial class PillWindow : Window
     private const int BarCount = 7;
     private static readonly TimeSpan Fade = TimeSpan.FromMilliseconds(160);
 
-    private readonly Rectangle[] _bars = new Rectangle[BarCount];
+    private readonly Rectangle[] _bars;
     private readonly float[] _history = new float[BarCount];
     private readonly DispatcherQueueTimer _frame;
     private DateTime _listenStart;
@@ -60,11 +60,7 @@ internal sealed partial class PillWindow : Window
         }
         IdleView.Opacity = 1;
 
-        for (int i = 0; i < BarCount; i++)
-        {
-            _bars[i] = new Rectangle { Width = 3, Height = 4, RadiusX = 1.5, RadiusY = 1.5, VerticalAlignment = VerticalAlignment.Center, Fill = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"] };
-            Bars.Children.Add(_bars[i]);
-        }
+        _bars = [Bar0, Bar1, Bar2, Bar3, Bar4, Bar5, Bar6];
 
         _frame = DispatcherQueue.GetForCurrentThread().CreateTimer();
         _frame.Interval = TimeSpan.FromMilliseconds(33);
@@ -119,10 +115,10 @@ internal sealed partial class PillWindow : Window
             case PillState.Idle: IdleIcon.Glyph = ""; IdleText.Opacity = 1; break;
             case PillState.Paused: IdleIcon.Glyph = ""; IdleText.Text = "Paused"; break;
             case PillState.Done:
-                MsgIcon.Glyph = ""; MsgIcon.Foreground = (Brush)Application.Current.Resources["SystemFillColorSuccessBrush"];
+                OkIcon.Visibility = Visibility.Visible; ErrIcon.Visibility = Visibility.Collapsed;
                 MsgText.Text = message ?? "Pasted"; break;
             case PillState.Error:
-                MsgIcon.Glyph = ""; MsgIcon.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+                OkIcon.Visibility = Visibility.Collapsed; ErrIcon.Visibility = Visibility.Visible;
                 MsgText.Text = message ?? "Something went wrong"; break;
         }
 
