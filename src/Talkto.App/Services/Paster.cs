@@ -23,29 +23,31 @@ internal sealed class Paster(HWND owner)
     public async Task PasteAsync(string text, Action? onSent = null, CancellationToken ct = default)
     {
         if (text.Length == 0) return;
-        await WaitModifiersReleasedAsync(ct).ConfigureAwait(false);
+        if (!await WaitModifiersReleasedAsync(ct).ConfigureAwait(false))
+            throw new IOException("Ctrl/Win/Alt/Shift are still held down, so pasting would send the wrong shortcut.");
 
-        var saved = Snapshot();
+        var saved = Snapshot(); // null = could not read the clipboard at all
         SetText(text);
         var seq = PInvoke.GetClipboardSequenceNumber();
         SendCtrlV();
         onSent?.Invoke();
         await Task.Delay(RestoreDelayMs, ct).ConfigureAwait(false);
 
-        // If something else changed the clipboard meanwhile (the user copied), don't clobber their newer copy.
-        if (PInvoke.GetClipboardSequenceNumber() == seq) Restore(saved);
-        else Log.Info("paste: clipboard changed meanwhile, not restoring");
+        // Restore only if we know what was there, and only if nothing else changed the clipboard meanwhile.
+        if (saved == null) Log.Info("paste: original clipboard could not be read, leaving the dictated text on it");
+        else if (PInvoke.GetClipboardSequenceNumber() != seq) Log.Info("paste: clipboard changed meanwhile, not restoring");
+        else Restore(saved);
     }
 
     /// <summary>Win+Ctrl still physically down would turn our Ctrl+V into Win+Ctrl+V; wait for the user to let go.</summary>
-    private static async Task WaitModifiersReleasedAsync(CancellationToken ct)
+    private static async Task<bool> WaitModifiersReleasedAsync(CancellationToken ct)
     {
-        for (int i = 0; i < 100; i++)
+        for (int i = 0; i < 250; i++) // up to 5 s
         {
-            if (!Down(0x11) && !Down(0x10) && !Down(0x12) && !Down(0x5B) && !Down(0x5C)) return;
+            if (!Down(0x11) && !Down(0x10) && !Down(0x12) && !Down(0x5B) && !Down(0x5C)) return true;
             await Task.Delay(20, ct).ConfigureAwait(false);
         }
-        Log.Info("paste: modifiers still held after 2 s, pasting anyway");
+        return false;
     }
 
     private static bool Down(int vk) => (PInvoke.GetAsyncKeyState(vk) & 0x8000) != 0;
@@ -60,10 +62,10 @@ internal sealed class Paster(HWND owner)
         return false;
     }
 
-    private unsafe List<Item> Snapshot()
+    private unsafe List<Item>? Snapshot()
     {
         var items = new List<Item>();
-        if (!OpenClipboardRetry()) { Log.Info("paste: could not open clipboard to snapshot"); return items; }
+        if (!OpenClipboardRetry()) { Log.Info("paste: could not open clipboard to snapshot"); return null; }
         try
         {
             long total = 0;
@@ -96,7 +98,7 @@ internal sealed class Paster(HWND owner)
             PInvoke.EmptyClipboard();
             var bytes = new byte[(text.Length + 1) * 2];
             System.Text.Encoding.Unicode.GetBytes(text, bytes);
-            Put(CF_UNICODETEXT, bytes);
+            if (!Put(CF_UNICODETEXT, bytes)) throw new IOException("Windows refused the clipboard text.");
             ExcludeFromHistory();
         }
         finally { PInvoke.CloseClipboard(); }
@@ -123,15 +125,16 @@ internal sealed class Paster(HWND owner)
     }
 
     /// <summary>The clipboard takes ownership of the memory block on success.</summary>
-    private static unsafe void Put(uint format, byte[] data)
+    private static unsafe bool Put(uint format, byte[] data)
     {
         var g = PInvoke.GlobalAlloc(GLOBAL_ALLOC_FLAGS.GMEM_MOVEABLE, (nuint)data.Length);
-        if (g.IsNull) return;
+        if (g.IsNull) return false;
         var p = PInvoke.GlobalLock(g);
-        if (p == null) { PInvoke.GlobalFree(g); return; }
+        if (p == null) { PInvoke.GlobalFree(g); return false; }
         data.CopyTo(new Span<byte>(p, data.Length));
         PInvoke.GlobalUnlock(g);
-        if (PInvoke.SetClipboardData(format, new HANDLE(g.Value)).IsNull) PInvoke.GlobalFree(g);
+        if (PInvoke.SetClipboardData(format, new HANDLE(g.Value)).IsNull) { PInvoke.GlobalFree(g); return false; }
+        return true;
     }
 
     private static unsafe void SendCtrlV()
@@ -139,7 +142,10 @@ internal sealed class Paster(HWND owner)
         INPUT* inputs = stackalloc INPUT[4];
         Key(&inputs[0], 0x11, false); Key(&inputs[1], 0x56, false);
         Key(&inputs[2], 0x56, true); Key(&inputs[3], 0x11, true);
-        PInvoke.SendInput(4, inputs, sizeof(INPUT));
+        // SendInput returns how many events were injected; fewer means it was blocked (for example by UIPI when
+        // the focused app runs as administrator), and nothing would be pasted.
+        if (PInvoke.SendInput(4, inputs, sizeof(INPUT)) != 4)
+            throw new IOException("Windows blocked the paste. If the target app runs as administrator, talkto must too.");
     }
 
     private static unsafe void Key(INPUT* i, ushort vk, bool up)
