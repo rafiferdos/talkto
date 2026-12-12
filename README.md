@@ -6,7 +6,7 @@ A native Windows 11 app (WinUI 3, Native AOT), built as a lightweight alternativ
 
 ## What it does
 
-- **Floating pill**: small, always on top, never steals focus. Shows ready / listening (live mic level) / transcribing / done.
+- **Ink capsule**: a small dark capsule that appears only while you dictate (nothing on screen at idle). One live voice line while you speak, a sweeping light while it transcribes, then the first words it pasted. Always on top, click-through around itself, never steals focus. See DESIGN.md.
 - **Hold-to-talk hotkey**: Ctrl+Win by default, configurable. Release to transcribe and paste (clipboard + Ctrl+V, then your original clipboard is restored).
 - **History**: every dictation is saved (text, time, length, Kitten's tone and emphasis tags, plus the audio). Search, copy, delete, or export a note as Markdown into a folder you choose, such as an Obsidian vault.
 - **Word list**: find-and-replace fixes applied after transcription ("kitten asr" → "Kitten-ASR").

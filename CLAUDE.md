@@ -12,6 +12,7 @@ C# / .NET 10, WinUI 3 + Windows App SDK 2.7 (unpackaged, self-contained, Native 
 - AOT-safe code only: `x:Bind` (no reflection `{Binding}`), partial classes, System.Text.Json source generation, no runtime reflection.
 - Look up current API docs (Context7, learn.microsoft.com) before writing code that uses WinUI, Windows App SDK, CsWin32 or NAudio.
 - The pill window must never take focus (`WS_EX_NOACTIVATE`), or the paste lands in it.
+- Tests that inject keys or paste may only target a window this repo's scripts create themselves (`scripts/e2e-sink.ps1`, titled `talkto-test-sink`), found by title AND process id, with the foreground verified before any key is sent. Never find a target by class name (e.g. Notepad): the user's own windows hold unsaved work.
 - Keep the keyboard hook callback trivial; do real work off the hook thread.
 - Report real measured numbers in REPORT.md, never estimates.
 - If the engine cannot run on Windows, stop and ask before switching to kitten-asr-go.
@@ -35,6 +36,9 @@ C# / .NET 10, WinUI 3 + Windows App SDK 2.7 (unpackaged, self-contained, Native 
 - Native AOT gotchas hit so far: casting `Application.Resources[...]` results to `Brush` throws InvalidCast under AOT (declare brushes in XAML with ThemeResource instead); `await` is not allowed in an `unsafe` class (mark only the pointer methods unsafe); the JIT Debug build can hide AOT-only crashes, so smoke-test the published build after UI changes.
 - Hotkey is a WH_KEYBOARD_LL hook (RegisterHotKey cannot do Ctrl+Win). Own injected keys carry `HotkeyHook.Marker` so the hook ignores them.
 - The engine listens on a random port per launch and only the process the app started is trusted. Release builds only run the engine from `<app>\enginein\Release`.
+- Pill (the "ink capsule", see DESIGN.md): a fixed transparent canvas window with the capsule drawn inside. Four things were needed to get it, all non-obvious: (1) `TransparentBackdrop` (a Windows.UI.Composition colour brush with alpha 0, which needs a Windows.System DispatcherQueue created through CoreMessaging) AND an empty `DwmEnableBlurBehindWindow` region, otherwise the canvas renders black; (2) `DWMWA_NCRENDERING_POLICY` off plus no DWM border or rounding; (3) a window region (`SetWindowRgn`) so everything outside the capsule is click-through, kept off the window's last pixel rows because DWM draws a faint line there; (4) `WS_EX_TOPMOST` set in the extended style itself, because `SetWindowPos(HWND_TOPMOST)` alone left this window non-topmost and a normal window then hid the capsule.
+- The capsule is hidden when idle and animated by one `CompositionTarget.Rendering` loop that only runs while something moves. Position is stored as its bottom-centre anchor (`PillAnchorX/Y`).
+- `StartupRegistration.AddAutostartArgument` only touches a Run entry that already points at the running exe, so a Debug build can never repoint the installed app's login entry.
 - Rule from review: once the engine returned text, that text is saved even if a later step fails.
 
 ## Engine notes (verified on this PC, 2026-12-12)
