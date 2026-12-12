@@ -36,7 +36,8 @@ public sealed class AiCleanupClient(HttpClient http)
             return string.IsNullOrEmpty(content) ? new(text, "AI cleanup returned an empty reply.") : new(content, null);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return new(text, "AI cleanup timed out."); }
-        catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException)
+        // Any other failure (bad header value, unsupported URL scheme...) must not lose the dictation either.
+        catch (Exception e) when (e is not OperationCanceledException)
         { return new(text, "AI cleanup failed: " + e.Message); }
     }
 

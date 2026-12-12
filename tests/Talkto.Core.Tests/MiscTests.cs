@@ -179,6 +179,15 @@ public class AiCleanupTests
         Assert.NotNull(r.Error);
     }
 
+    [Fact]
+    public async Task Keeps_original_text_even_for_an_unusable_address()
+    {
+        var c = new AiCleanupClient(new HttpClient(new H((_, _) => Ok("x"))));
+        var r = await c.CleanAsync(Opt with { BaseUrl = "not a url at all" }, "keep me", CancellationToken.None);
+        Assert.Equal("keep me", r.Text);
+        Assert.NotNull(r.Error);
+    }
+
     private sealed class SlowHandler : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)

@@ -69,6 +69,21 @@ public class EngineClientTests
         Assert.False(await down.IsHealthyAsync(CancellationToken.None));
     }
 
+    [Fact]
+    public async Task Health_gives_up_quickly_when_the_engine_accepts_but_never_answers()
+    {
+        var c = new EngineClient(new HttpClient(new NeverAnswers()), "http://x");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Assert.False(await c.IsHealthyAsync(CancellationToken.None));
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"took {sw.Elapsed}");
+    }
+
+    private sealed class NeverAnswers : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        { await Task.Delay(Timeout.Infinite, ct); return null!; }
+    }
+
     [Theory]
     [InlineData("small", EngineModels.Small)]
     [InlineData("Medium", EngineModels.Medium)]
