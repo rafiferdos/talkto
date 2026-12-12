@@ -5,56 +5,92 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="talkto">
 
+    <!-- The window is a transparent, click-through canvas. Only the ink capsule inside it is real. -->
     <Grid x:Name="Root" Background="Transparent" RequestedTheme="Dark"
           PointerPressed="Root_PointerPressed" PointerMoved="Root_PointerMoved"
           PointerReleased="Root_PointerReleased" PointerCanceled="Root_PointerReleased">
-      <Border x:Name="Capsule" Width="232" Height="40" CornerRadius="20" VerticalAlignment="Bottom" HorizontalAlignment="Center"
-              Margin="0,0,0,12" Background="#FF14161C" BorderBrush="#33FFFFFF" BorderThickness="1">
-      <Grid>
 
-        <!-- Idle / paused -->
-        <StackPanel x:Name="IdleView" Orientation="Horizontal" Spacing="8"
-                    HorizontalAlignment="Center" VerticalAlignment="Center">
-            <FontIcon x:Name="IdleIcon" Glyph="&#xE720;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <TextBlock x:Name="IdleText" Text="Ctrl+Win" FontSize="12"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        </StackPanel>
+        <Grid.Resources>
+            <ResourceDictionary>
+                <!-- Same dark ink in light and dark mode: this floats over any app. Only high contrast changes it. -->
+                <SolidColorBrush x:Key="InkBrush" Color="#FF14161C" />
+                <SolidColorBrush x:Key="InkEdgeBrush" Color="#33FFFFFF" />
+                <SolidColorBrush x:Key="InkTextBrush" Color="#F2FFFFFF" />
+                <SolidColorBrush x:Key="InkDimBrush" Color="#B3FFFFFF" />
+                <SolidColorBrush x:Key="RecBrush" Color="#FFFF6B5E" />
+                <SolidColorBrush x:Key="WarnBrush" Color="#FFFFB84D" />
+                <ResourceDictionary.ThemeDictionaries>
+                    <ResourceDictionary x:Key="HighContrast">
+                        <SolidColorBrush x:Key="InkBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                        <SolidColorBrush x:Key="InkEdgeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                        <SolidColorBrush x:Key="InkTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                        <SolidColorBrush x:Key="InkDimBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                        <SolidColorBrush x:Key="RecBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                        <SolidColorBrush x:Key="WarnBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    </ResourceDictionary>
+                </ResourceDictionary.ThemeDictionaries>
+            </ResourceDictionary>
+        </Grid.Resources>
 
-        <!-- Listening: recording dot, live level bars, elapsed time -->
-        <StackPanel x:Name="ListeningView" Orientation="Horizontal" Spacing="12"
-                    HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0">
-            <Ellipse x:Name="RecDot" Width="9" Height="9" Fill="{ThemeResource SystemFillColorCriticalBrush}" VerticalAlignment="Center" />
-            <StackPanel x:Name="Bars" Orientation="Horizontal" Spacing="3" Height="26" VerticalAlignment="Center">
-                <Rectangle x:Name="Bar0" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
-                <Rectangle x:Name="Bar1" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
-                <Rectangle x:Name="Bar2" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
-                <Rectangle x:Name="Bar3" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
-                <Rectangle x:Name="Bar4" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
-                <Rectangle x:Name="Bar5" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
-                <Rectangle x:Name="Bar6" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center" Fill="{ThemeResource TextFillColorPrimaryBrush}" />
-            </StackPanel>
-            <TextBlock x:Name="Elapsed" Text="0:00" FontSize="12" VerticalAlignment="Center"
-                       Foreground="{ThemeResource TextFillColorPrimaryBrush}" MinWidth="28" />
-        </StackPanel>
+        <Border x:Name="Capsule" Width="40" Height="40" CornerRadius="20" Opacity="0"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,12"
+                Background="{ThemeResource InkBrush}" BorderBrush="{ThemeResource InkEdgeBrush}" BorderThickness="1">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="CapsuleShift" />
+            </Border.RenderTransform>
 
-        <!-- Transcribing -->
-        <StackPanel x:Name="BusyView" Orientation="Horizontal" Spacing="10"
-                    HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0">
-            <ProgressRing x:Name="Spinner" Width="16" Height="16" IsActive="False" />
-            <TextBlock Text="Transcribing" FontSize="12" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-        </StackPanel>
+            <Grid x:Name="Inner">
+                <Grid.Clip>
+                    <RectangleGeometry x:Name="ContentClip" />
+                </Grid.Clip>
 
-        <!-- Done / error -->
-        <StackPanel x:Name="MessageView" Orientation="Horizontal" Spacing="8" Margin="14,0"
-                    HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0">
-            <Grid>
-                <FontIcon x:Name="OkIcon" Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
-                <FontIcon x:Name="ErrIcon" Glyph="&#xE783;" FontSize="14" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="Collapsed" />
+                <!-- Listening and transcribing: one voice line. The dot and the timer belong to listening only. -->
+                <Grid x:Name="LiveGroup" Opacity="0">
+                    <Ellipse x:Name="RecDot" Width="6" Height="6" HorizontalAlignment="Left" VerticalAlignment="Center"
+                             Margin="20,0,0,0" Fill="{ThemeResource RecBrush}" />
+                    <Polyline x:Name="Voice" Width="140" Height="24" StrokeThickness="2" StrokeLineJoin="Round"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Polyline.Stroke>
+                            <!-- Absolute mapping: a perfectly flat line has no height, so a relative gradient would have nothing to paint on. -->
+                            <LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="140,0">
+                                <GradientStop x:Name="G0" Offset="0" Color="#00FFFFFF" />
+                                <GradientStop x:Name="G1" Offset="0.12" Color="#FFFFFFFF" />
+                                <GradientStop x:Name="G2" Offset="0.3" Color="#FFFFFFFF" />
+                                <GradientStop x:Name="G3" Offset="0.5" Color="#FFFFFFFF" />
+                                <GradientStop x:Name="G4" Offset="0.7" Color="#FFFFFFFF" />
+                                <GradientStop x:Name="G5" Offset="0.88" Color="#FFFFFFFF" />
+                                <GradientStop x:Name="G6" Offset="1" Color="#00FFFFFF" />
+                            </LinearGradientBrush>
+                        </Polyline.Stroke>
+                    </Polyline>
+                    <TextBlock x:Name="Elapsed" Text="0:00" FontSize="12" Opacity="0" MinWidth="26" TextAlignment="Right"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0"
+                               Typography.NumeralAlignment="Tabular">
+                        <TextBlock.Foreground>
+                            <SolidColorBrush x:Name="ElapsedBrush" Color="#B3FFFFFF" />
+                        </TextBlock.Foreground>
+                    </TextBlock>
+                    <!-- Only with reduced motion: no sweeping light, so say it in words. -->
+                    <TextBlock x:Name="BusyLabel" Text="Transcribing…" FontSize="12" Visibility="Collapsed"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource InkDimBrush}" />
+                </Grid>
+
+                <!-- Done, error, hint and paused: a small icon (drawn, not a font glyph) and one line of text. -->
+                <StackPanel x:Name="MessageGroup" Orientation="Horizontal" Spacing="8" Opacity="0"
+                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Path x:Name="OkCheck" Width="14" Height="12" Data="M 1,6.5 L 5.2,10.7 L 13,1.5" StrokeThickness="2"
+                          Stroke="{ThemeResource InkTextBrush}" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          StrokeLineJoin="Round" StrokeDashArray="9.4 9.4" Visibility="Collapsed" VerticalAlignment="Center" />
+                    <Ellipse x:Name="ErrDot" Width="8" Height="8" Fill="{ThemeResource WarnBrush}" Visibility="Collapsed" VerticalAlignment="Center" />
+                    <StackPanel x:Name="PauseIcon" Orientation="Horizontal" Spacing="2.5" Visibility="Collapsed" VerticalAlignment="Center">
+                        <Rectangle Width="2.5" Height="9" RadiusX="1" RadiusY="1" Fill="{ThemeResource InkDimBrush}" />
+                        <Rectangle Width="2.5" Height="9" RadiusX="1" RadiusY="1" Fill="{ThemeResource InkDimBrush}" />
+                    </StackPanel>
+                    <TextBlock x:Name="Msg" FontSize="12" MaxLines="1" TextTrimming="CharacterEllipsis" MaxWidth="276"
+                               VerticalAlignment="Center" Foreground="{ThemeResource InkTextBrush}" />
+                </StackPanel>
             </Grid>
-            <TextBlock x:Name="MsgText" FontSize="12" MaxLines="1" TextTrimming="CharacterEllipsis" MaxWidth="170"
-                       Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-        </StackPanel>
-      </Grid>
-      </Border>
+        </Border>
     </Grid>
 </Window>

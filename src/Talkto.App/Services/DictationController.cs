@@ -220,7 +220,7 @@ internal sealed class DictationController : IDisposable
         long releaseToPaste = -1;
         try
         {   // "Done" is shown the moment Ctrl+V is sent; the clipboard restore that follows runs in the background of the pill
-            await _paster.PasteAsync(finalText, () => { releaseToPaste = sinceStop.ElapsedMilliseconds; Emit(PillState.Done, micNote ?? aiNote, generation); }, _cts.Token).ConfigureAwait(false);
+            await _paster.PasteAsync(finalText, () => { releaseToPaste = sinceStop.ElapsedMilliseconds; Emit(PillState.Done, micNote != null ? "Pasted. " + micNote : aiNote ?? Snippet(finalText), generation); }, _cts.Token).ConfigureAwait(false);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -229,6 +229,13 @@ internal sealed class DictationController : IDisposable
             return;
         }
         Log.Info($"dictation: #{id} audio {durationMs} ms | engine {engineMs} ms | ai {aiMs} ms | release-to-paste {releaseToPaste} ms");
+    }
+
+    /// <summary>What the capsule shows after a paste: the first words that landed, in quotes, so the user can see it was the right text.</summary>
+    private static string Snippet(string text)
+    {
+        var oneLine = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return "“" + (oneLine.Length > 80 ? oneLine[..80] : oneLine) + "”";
     }
 
     /// <summary>Keeps the recording next to the history entry. Returns null if it can't be saved: the recording is a bonus and must never lose the dictation.</summary>

@@ -25,8 +25,9 @@ public sealed class AppSettings
     public string? MicDeviceId { get; set; }
     public string? ExportFolder { get; set; }
     public bool StartWithWindows { get; set; }
-    public int? PillX { get; set; }
-    public int? PillY { get; set; }
+    /// <summary>Where the user dragged the capsule: its bottom-centre point, in screen pixels. Null = bottom centre of the active monitor.</summary>
+    public int? PillAnchorX { get; set; }
+    public int? PillAnchorY { get; set; }
     public AiCleanupSettings AiCleanup { get; set; } = new();
 }
 

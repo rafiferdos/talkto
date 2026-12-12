@@ -20,12 +20,17 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         _singleInstance = new Mutex(true, @"Local\talkto-single-instance", out bool first);
-        if (!first) { Exit(); return; }  // already running in the tray
+        if (!first)
+        {   // already running (maybe only in the tray, with nothing on screen): ask it to open its window so this launch visibly does something
+            try { EventWaitHandle.OpenExisting(ShowEventName).Set(); } catch (Exception e) when (e is WaitHandleCannotBeOpenedException or UnauthorizedAccessException) { }
+            Exit(); return;
+        }
 
         try
         {
             _host = new AppHost();
             _host.Start();
+            WatchForSecondLaunch();
         }
         catch (Exception e)
         {   // a failed start must be visible, and must not leave a zombie process holding the single-instance mutex
@@ -35,6 +40,16 @@ public partial class App : Application
             _singleInstance?.ReleaseMutex();
             Exit();
         }
+    }
+
+    private const string ShowEventName = @"Local	alkto-show";
+    private EventWaitHandle? _showEvent;
+
+    private void WatchForSecondLaunch()
+    {
+        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+        var thread = new Thread(() => { while (_showEvent.WaitOne()) _host?.ShowMain(MainPage.History); }) { IsBackground = true, Name = "show-main-signal" };
+        thread.Start();
     }
 
     private static void ShowFatal(string text) =>

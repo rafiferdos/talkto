@@ -82,7 +82,7 @@ public sealed class SettingsTests : IDisposable
     public void Save_then_load_round_trips()
     {
         var path = Path.Combine(_dir, "sub", "settings.json");
-        var s = new AppSettings { Hotkey = "Alt+F9", Model = "medium", ExportFolder = @"D:\vault", MicDeviceId = "abc", StartWithWindows = true, PillX = 10, PillY = 20 };
+        var s = new AppSettings { Hotkey = "Alt+F9", Model = "medium", ExportFolder = @"D:\vault", MicDeviceId = "abc", StartWithWindows = true, PillAnchorX = 10, PillAnchorY = 20 };
         s.AiCleanup.Enabled = true; s.AiCleanup.BaseUrl = "http://localhost:1234/v1"; s.AiCleanup.ApiKeyProtected = "ZZZ";
         SettingsStore.Save(path, s);
         var r = SettingsStore.Load(path);
@@ -91,7 +91,7 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(@"D:\vault", r.ExportFolder);
         Assert.Equal("abc", r.MicDeviceId);
         Assert.True(r.StartWithWindows);
-        Assert.Equal(10, r.PillX); Assert.Equal(20, r.PillY);
+        Assert.Equal(10, r.PillAnchorX); Assert.Equal(20, r.PillAnchorY);
         Assert.True(r.AiCleanup.Enabled);
         Assert.Equal("http://localhost:1234/v1", r.AiCleanup.BaseUrl);
         Assert.Equal("ZZZ", r.AiCleanup.ApiKeyProtected);

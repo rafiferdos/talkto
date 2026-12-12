@@ -84,8 +84,18 @@ internal static class StartupRegistration
     public static void Set(bool enabled)
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true) ?? Registry.CurrentUser.CreateSubKey(RunKey);
-        if (enabled && Environment.ProcessPath is { } exe) key.SetValue("talkto", $"\"{exe}\"");
+        if (enabled && Environment.ProcessPath is { } exe) key.SetValue("talkto", $"\"{exe}\" --autostart");
         else key.DeleteValue("talkto", throwOnMissingValue: false);
+    }
+
+    /// <summary>
+    /// Older installs registered the app without --autostart. Add it, but only to an entry that already points at THIS exe,
+    /// so a dev build or a second copy never rewrites the installed app's login entry.
+    /// </summary>
+    public static void AddAutostartArgument()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+        if (key?.GetValue("talkto") is string v && Environment.ProcessPath is { } exe && v == $"\"{exe}\"") key.SetValue("talkto", v + " --autostart");
     }
 
     public static bool IsEnabled()

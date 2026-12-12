@@ -30,9 +30,11 @@ internal sealed class AppHost : IDisposable
         Store = new DictationStore(Paths.Db);
 
         var chord = Chord.TryParse(Settings.Hotkey, out var c) ? c : Chord.Default;
-        Pill = new PillWindow(Settings.PillX, Settings.PillY, chord.ToString());
-        Pill.Moved += (x, y) => { Settings.PillX = x; Settings.PillY = y; SaveSettings(); };
-        Pill.ShowPill();
+        Pill = new PillWindow(Settings.PillAnchorX, Settings.PillAnchorY, chord.ToString());
+        Pill.Moved += (x, y) => { Settings.PillAnchorX = x; Settings.PillAnchorY = y; SaveSettings(); };
+        Pill.Clicked += () => { if (Pill.State == PillState.Error) ShowMain(MainPage.History); }; // an error capsule leads to the History
+        Pill.Prewarm(); // the capsule is hidden until the first dictation; render it once now so that first show is instant
+        RefreshStartupRegistration();
 
         Tray = new TrayIcon();
         Hook = new HotkeyHook(chord);
@@ -48,6 +50,8 @@ internal sealed class AppHost : IDisposable
 
         Hook.Start();
         Log.Info($"talkto: ready, hotkey {chord}");
+        // Nothing is on screen at idle, so a manual launch says which keys to hold. At login it stays quiet.
+        if (!Environment.GetCommandLineArgs().Contains("--autostart")) Pill.ShowHint();
 
         // Start the engine router now (cheap: the model itself loads on first use) so the first dictation is fast.
         _ = Task.Run(async () =>
@@ -55,6 +59,13 @@ internal sealed class AppHost : IDisposable
             try { await Engine.EnsureStartedAsync(); }
             catch (Exception e) { Log.Info("engine: " + e.Message); _ui.TryEnqueue(() => Pill.SetState(PillState.Error, e.Message)); }
         });
+    }
+
+    /// <summary>Older installs registered the app at login without --autostart; add it so the launch hint stays quiet at login.</summary>
+    private static void RefreshStartupRegistration()
+    {
+        try { StartupRegistration.AddAutostartArgument(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Log.Info("startup: could not refresh the login entry: " + e.Message); }
     }
 
     public void SaveSettings()
