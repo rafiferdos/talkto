@@ -82,11 +82,30 @@ internal sealed class AppHost : IDisposable
             {
                 _main = new MainWindow(this);
                 // Destroyed on close (not hidden) so an idle app holds no UI memory.
-                _main.Closed += (_, _) => { _main = null; GC.Collect(); };
+                _main.Closed += (_, _) => { _main = null; ReleaseMemoryLater(); };
             }
             _main.NavigateTo(page);
             _main.Activate();
         });
+    }
+
+    /// <summary>
+    /// Collecting right inside Closed does little: WinUI still references the window at that moment. A few seconds
+    /// later the window and its pages are unreachable, so a full compacting collection can give their memory back.
+    /// </summary>
+    private void ReleaseMemoryLater()
+    {
+        var timer = _ui.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(3);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            if (_main != null) return; // reopened meanwhile
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        };
+        timer.Start();
     }
 
     public void Quit()
