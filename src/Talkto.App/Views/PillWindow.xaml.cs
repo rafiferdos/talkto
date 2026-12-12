@@ -147,6 +147,7 @@ internal sealed partial class PillWindow : Window
             case PillState.Transcribing: BeginLive(Face.Busy, BusyW); break;
             case PillState.Done: ShowMessage(Icon.Check, message ?? "Pasted", DoneHoldS); break;
             case PillState.Error: ShowMessage(Icon.Warn, message ?? "Something went wrong", ErrorHoldS); break;
+            case PillState.NoModel: ShowMessage(Icon.Warn, message ?? "No speech model yet", ErrorHoldS + 1); break;
             case PillState.Paused: ShowPaused(); break;
             default: Dismiss(); break;
         }
@@ -427,7 +428,7 @@ internal sealed partial class PillWindow : Window
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Root, state switch
         {
             PillState.Listening => "Listening", PillState.HandsFree => "Hands-free recording. Click the capsule or press the shortcut to stop.", PillState.Transcribing => "Transcribing", PillState.Paused => "Paused",
-            PillState.Error => message ?? "Error", PillState.Done => "Pasted", _ => "Ready" });
+            PillState.Error or PillState.NoModel => message ?? "Error", PillState.Done => "Pasted", _ => "Ready" });
         // A name on a window that never takes focus is not read out by itself: raise a notification so Narrator speaks the change.
         if (state is PillState.Idle) return;
         try

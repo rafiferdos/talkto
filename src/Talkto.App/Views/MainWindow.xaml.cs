@@ -40,6 +40,7 @@ internal sealed partial class MainWindow : Window
         PageHost.Content = (args.SelectedItemContainer?.Tag as string) switch
         {
             "WordList" => new WordListPage(_host),
+            "Models" => new ModelsPage(_host),
             "Settings" => new SettingsPage(_host, this),
             _ => new HistoryPage(_host, this),
         };

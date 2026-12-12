@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using Talkto.Core.Audio;
 using Talkto.Core.Cleanup;
+using Talkto.Core.Engine;
 using Talkto.Core.Settings;
 
 namespace Talkto.Core.Tests;
@@ -73,7 +74,7 @@ public sealed class SettingsTests : IDisposable
     {
         var s = SettingsStore.Load(Path.Combine(_dir, "settings.json"));
         Assert.Equal("Ctrl+Win", s.Hotkey);
-        Assert.Equal("small", s.Model);
+        Assert.Equal(EngineModels.Small, s.Model);
         Assert.False(s.AiCleanup.Enabled);
         Assert.False(s.StartWithWindows);
     }
@@ -116,7 +117,7 @@ public sealed class SettingsTests : IDisposable
         File.WriteAllText(path, """{"Hotkey":"Alt+F9","SomethingNew":1}""");
         var s = SettingsStore.Load(path);
         Assert.Equal("Alt+F9", s.Hotkey);
-        Assert.Equal("small", s.Model);
+        Assert.Equal(EngineModels.Small, s.Model);
     }
 }
 

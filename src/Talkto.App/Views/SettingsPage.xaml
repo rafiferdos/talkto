@@ -26,13 +26,36 @@
                 <Grid ColumnSpacing="16">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Speech model" />
+                        <TextBlock Text="Hands-free" />
                         <TextBlock Style="{StaticResource SecondaryTextStyle}"
-                                   Text="Small answers in about a second. Medium is a little more accurate but about twice as slow and uses about 3 GB of memory while loaded." />
+                                   Text="Press the shortcut twice quickly to keep recording without holding it. Press it once more, or click the capsule, to stop and paste." />
                     </StackPanel>
-                    <ComboBox x:Name="ModelBox" Grid.Column="1" MinWidth="200" SelectionChanged="Model_SelectionChanged" AutomationProperties.Name="Speech model">
-                        <ComboBoxItem Content="Small (recommended)" Tag="small" />
-                        <ComboBoxItem Content="Medium" Tag="medium" />
+                    <ToggleSwitch x:Name="HandsFreeToggle" Grid.Column="1" OnContent="" OffContent="" Toggled="HandsFree_Toggled" AutomationProperties.Name="Hands-free dictation" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="ModelTitle" Text="Speech model" />
+                        <TextBlock x:Name="ModelHelp" Style="{StaticResource SecondaryTextStyle}" Text="Choose, download and remove models on the Models page." />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="Open Models" Click="OpenModels_Click" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Language" />
+                        <TextBlock Style="{StaticResource SecondaryTextStyle}"
+                                   Text="English works with every model. Auto-detect only helps models that cover several languages." />
+                    </StackPanel>
+                    <ComboBox x:Name="LanguageBox" Grid.Column="1" MinWidth="200" SelectionChanged="Language_SelectionChanged" AutomationProperties.Name="Language">
+                        <ComboBoxItem Content="English" Tag="en" />
+                        <ComboBoxItem Content="Auto-detect" Tag="auto" />
                     </ComboBox>
                 </Grid>
             </Border>

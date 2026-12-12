@@ -10,7 +10,7 @@ using Talkto.Core.Text;
 
 namespace Talkto.App.Services;
 
-internal enum PillState { Idle, Listening, HandsFree, Transcribing, Done, Error, Paused }
+internal enum PillState { Idle, Listening, HandsFree, Transcribing, Done, Error, NoModel, Paused }
 
 /// <summary>
 /// The dictation pipeline: hotkey down -> record; hotkey up -> transcribe -> word list -> optional AI cleanup
@@ -27,6 +27,7 @@ internal sealed class DictationController : IDisposable
     private readonly HotkeyHook _hook;
     private readonly AudioCapture _audio;
     private readonly EngineHost _engine;
+    private readonly ModelManager _models;
     private readonly Paster _paster;
     private readonly DictationStore _store;
     private readonly Func<AppSettings> _settings;
@@ -47,9 +48,9 @@ internal sealed class DictationController : IDisposable
 
     public volatile bool Paused;
 
-    public DictationController(HotkeyHook hook, AudioCapture audio, EngineHost engine, Paster paster, DictationStore store, Func<AppSettings> settings)
+    public DictationController(HotkeyHook hook, AudioCapture audio, EngineHost engine, ModelManager models, Paster paster, DictationStore store, Func<AppSettings> settings)
     {
-        (_hook, _audio, _engine, _paster, _store, _settings) = (hook, audio, engine, paster, store, settings);
+        (_hook, _audio, _engine, _models, _paster, _store, _settings) = (hook, audio, engine, models, paster, store, settings);
         _hook.Action += a => _events.Writer.TryWrite(a);   // never block the keyboard hook
         // Hitting the recording limit or losing the mic: stop and process what was captured so far.
         _audio.LimitReached += () => { _micNote = "Recording limit reached"; _events.Writer.TryWrite(HotkeyAction.Stop); };
@@ -95,6 +96,11 @@ internal sealed class DictationController : IDisposable
     private void OnStart(bool handsFree)
     {
         if (Paused || _hook.Recording || _listening) { if (handsFree) _hook.EndHandsFree(); return; }
+        if (!ModelReady())
+        {   // fail before recording: speaking for ten seconds and then being told there is no model would be worse
+            if (handsFree) _hook.EndHandsFree();
+            return;
+        }
         _listening = true;
         _micNote = null;
         _recordStartUtc = DateTime.UtcNow;
@@ -103,6 +109,19 @@ internal sealed class DictationController : IDisposable
         Emit(handsFree ? PillState.HandsFree : PillState.Listening, null);
         Log.Info(handsFree ? "dictation: listening (hands-free)" : "dictation: listening");
         if (DateTime.UtcNow - _lastEngineUseUtc > TimeSpan.FromMinutes(4)) _ = WarmUpAsync(); // load the model while the user speaks
+    }
+
+    /// <summary>True if the chosen model is downloaded. If not, shows a capsule that opens the Models page.</summary>
+    private bool ModelReady()
+    {
+        var id = EngineModels.FromChoice(_settings().Model);
+        if (!_models.IsInstalled(id))
+        {   // the cached answer may be old (a download just finished elsewhere): ask the engine once before refusing
+            try { _models.RefreshAsync().Wait(TimeSpan.FromSeconds(3)); } catch (AggregateException) { }
+        }
+        if (_models.IsInstalled(id)) return true;
+        Emit(PillState.NoModel, _models.AnyInstalled ? $"{EngineModels.DisplayName(id)} isn't downloaded. Click to choose a model." : "No speech model yet. Click to download one.");
+        return false;
     }
 
     private void OnCancel()
@@ -138,7 +157,7 @@ internal sealed class DictationController : IDisposable
         {
             var client = await _engine.EnsureStartedAsync(_cts.Token);
             _lastEngineUseUtc = DateTime.UtcNow; // don't start a second warm-up while this one loads the model
-            await client.TranscribeAsync(SilentWav, EngineModels.FromChoice(_settings().Model), 0.3, _cts.Token);
+            await client.TranscribeAsync(SilentWav, EngineModels.FromChoice(_settings().Model), 0.3, _cts.Token, _settings().Language);
             Log.Info("dictation: model warmed up");
         }
         catch (Exception e) when (e is not OperationCanceledException) { Log.Info("dictation: warm-up failed: " + e.Message); }
@@ -178,7 +197,7 @@ internal sealed class DictationController : IDisposable
         {
             var client = await _engine.EnsureStartedAsync(_cts.Token).ConfigureAwait(false);
             var sw = Stopwatch.StartNew();
-            result = await client.TranscribeAsync(wav, model, durationMs / 1000.0, _cts.Token).ConfigureAwait(false);
+            result = await client.TranscribeAsync(wav, model, durationMs / 1000.0, _cts.Token, settings.Language).ConfigureAwait(false);
             engineMs = sw.ElapsedMilliseconds;
             _lastEngineUseUtc = DateTime.UtcNow;
         }

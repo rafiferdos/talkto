@@ -85,19 +85,55 @@ public class EngineClientTests
     }
 
     [Theory]
-    [InlineData(EngineModels.Small, "small", "Small")]
-    [InlineData(EngineModels.Medium, "medium", "Medium")]
-    [InlineData("something-else", "small", "something-else")]
-    public void Engine_name_maps_back_to_choice_and_display_name(string engineName, string choice, string display)
-    {
-        Assert.Equal(choice, EngineModels.ToChoice(engineName));
-        Assert.Equal(display, EngineModels.DisplayName(engineName));
-    }
-
-    [Theory]
     [InlineData("small", EngineModels.Small)]
     [InlineData("Medium", EngineModels.Medium)]
+    [InlineData("kitten-asr-tiny", EngineModels.Tiny)]
+    [InlineData("parakeet", "parakeet")]
     [InlineData("garbage", EngineModels.Small)]
-    public void Model_choice_maps_to_engine_name(string choice, string expected) =>
+    [InlineData(null, EngineModels.Small)]
+    public void Model_choice_maps_to_engine_name(string? choice, string expected) =>
         Assert.Equal(expected, EngineModels.FromChoice(choice));
+
+    [Fact]
+    public void Display_names_come_from_the_catalog_and_unknown_ones_pass_through()
+    {
+        Assert.Equal("Kitten Small", EngineModels.DisplayName(EngineModels.Small));
+        Assert.Equal("something-else", EngineModels.DisplayName("something-else"));
+    }
+
+    [Fact]
+    public async Task Other_runners_never_get_the_kitten_chunking_option_and_auto_language_is_omitted()
+    {
+        var h = new FakeHandler((_, _) => Json("""{"text":"hi"}"""));
+        var c = new EngineClient(new HttpClient(h), "http://x");
+        await c.TranscribeAsync(new byte[] { 1 }, "whisper-turbo", 75.0, CancellationToken.None, language: "auto");
+        Assert.Contains("whisper-turbo:f16", h.LastBody);
+        Assert.DoesNotContain("max_chunk_sec", h.LastBody);
+        Assert.DoesNotContain("name=language", h.LastBody);
+    }
+}
+
+public class ModelCatalogTests
+{
+    [Fact]
+    public void Lists_the_eight_transcription_models_once_each()
+    {
+        Assert.Equal(8, ModelCatalog.All.Count);
+        Assert.Equal(8, ModelCatalog.All.Select(m => m.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public void Only_the_enhanced_kitten_models_claim_tone_sensing()
+        => Assert.Equal([EngineModels.Small, EngineModels.Medium], ModelCatalog.All.Where(m => m.Tones).Select(m => m.Id));
+
+    [Fact]
+    public void Kitten_models_work_today_and_the_rest_say_why_not()
+    {
+        foreach (var m in ModelCatalog.All.Where(m => m.Runner == "kitten-asr")) Assert.Null(ModelCatalog.UnavailableReason(m));
+        foreach (var m in ModelCatalog.All.Where(m => m.Runner != "kitten-asr")) Assert.False(string.IsNullOrWhiteSpace(ModelCatalog.UnavailableReason(m)));
+    }
+
+    [Fact]
+    public void Unknown_models_fall_back_to_int4()
+        => Assert.Equal("int4", ModelCatalog.PrecisionOf("never-heard-of-it"));
 }

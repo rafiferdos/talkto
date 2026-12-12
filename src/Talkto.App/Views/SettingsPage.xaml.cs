@@ -27,7 +27,9 @@ internal sealed partial class SettingsPage : UserControl
         InitializeComponent();
 
         HotkeyButton.Content = S.Hotkey;
-        ModelBox.SelectedItem = ModelBox.Items.OfType<ComboBoxItem>().First(i => (string)i.Tag == EngineModels.ToChoice(EngineModels.FromChoice(S.Model)));
+        ModelTitle.Text = "Speech model: " + EngineModels.DisplayName(EngineModels.FromChoice(S.Model));
+        HandsFreeToggle.IsOn = S.HandsFree;
+        LanguageBox.SelectedItem = LanguageBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == S.Language) ?? LanguageBox.Items[0];
         ExportPath.Text = string.IsNullOrWhiteSpace(S.ExportFolder) ? "Not set. You'll be asked the first time you export." : S.ExportFolder;
 
         MicBox.Items.Add(new ComboBoxItem { Content = "System default", Tag = "" });
@@ -95,10 +97,18 @@ internal sealed partial class SettingsPage : UserControl
     }
 
     // ---- dictation ----
-    private void Model_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void OpenModels_Click(object sender, RoutedEventArgs e) => _window.NavigateTo(MainPage.Models);
+
+    private void HandsFree_Toggled(object sender, RoutedEventArgs e)
     {
-        if (_loading || ModelBox.SelectedItem is not ComboBoxItem item) return;
-        S.Model = (string)item.Tag; _host.SaveSettings();
+        if (_loading) return;
+        S.HandsFree = HandsFreeToggle.IsOn; _host.Hook.HandsFree = S.HandsFree; _host.SaveSettings();
+    }
+
+    private void Language_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || LanguageBox.SelectedItem is not ComboBoxItem item) return;
+        S.Language = (string)item.Tag; _host.SaveSettings();
     }
 
     private void Mic_SelectionChanged(object sender, SelectionChangedEventArgs e)

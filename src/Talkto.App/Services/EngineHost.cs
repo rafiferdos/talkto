@@ -40,7 +40,7 @@ internal sealed class EngineHost : IDisposable
             Log.Info($"engine: starting from {bin} on port {port}");
 
             var psi = new ProcessStartInfo(Path.Combine(bin, "multimodal.exe"),
-                $"serve --host 127.0.0.1 --port {port} --keep-alive 5m --models {EngineModels.Small},{EngineModels.Medium}")
+                $"serve --host 127.0.0.1 --port {port} --keep-alive 5m --models {string.Join(',', ModelCatalog.All.Where(ModelCatalog.IsSupported).Select(m => m.Id))}")
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
             };
@@ -73,7 +73,7 @@ internal sealed class EngineHost : IDisposable
     }
 
     /// <summary>Kill-on-close job: if talkto dies or is killed, the engine and its model runner die with it.</summary>
-    private unsafe void BindToLifetime(Process p)
+    internal unsafe void BindToLifetime(Process p)
     {
         try
         {

@@ -19,6 +19,7 @@ internal sealed class AppHost : IDisposable
     public HotkeyHook Hook { get; private set; } = null!;
     public DictationController Controller { get; private set; } = null!;
     private EngineHost Engine { get; } = new();
+    public ModelManager Models { get; private set; } = null!;
     private AudioCapture Audio { get; } = new();
     private TrayIcon Tray { get; set; } = null!;
     private PillWindow Pill { get; set; } = null!;
@@ -35,6 +36,7 @@ internal sealed class AppHost : IDisposable
         Pill.Clicked += () =>
         {
             if (Pill.State == PillState.Error) ShowMain(MainPage.History);       // an error capsule leads to the History
+            else if (Pill.State == PillState.NoModel) ShowMain(MainPage.Models);   // no model downloaded: go and get one
             else if (Pill.State == PillState.HandsFree) Controller.StopHandsFree(); // a click is the other way to stop a hands-free recording
         };
         Pill.Prewarm(); // the capsule is hidden until the first dictation; render it once now so that first show is instant
@@ -42,7 +44,8 @@ internal sealed class AppHost : IDisposable
 
         Tray = new TrayIcon();
         Hook = new HotkeyHook(chord) { HandsFree = Settings.HandsFree };
-        Controller = new DictationController(Hook, Audio, Engine, new Paster(Tray.Handle), Store, () => Settings);
+        Models = new ModelManager(Engine);
+        Controller = new DictationController(Hook, Audio, Engine, Models, new Paster(Tray.Handle), Store, () => Settings);
         Controller.StateChanged += (s, m) => _ui.TryEnqueue(() => Pill.SetState(s, m));
         Audio.Level += Pill.PushLevel;
         Pill.RestingState = () => Controller.Paused ? PillState.Paused : PillState.Idle;
@@ -55,7 +58,14 @@ internal sealed class AppHost : IDisposable
         Hook.Start();
         Log.Info($"talkto: ready, hotkey {chord}");
         // Nothing is on screen at idle, so a manual launch says which keys to hold. At login it stays quiet.
-        if (!Environment.GetCommandLineArgs().Contains("--autostart")) Pill.ShowHint();
+        bool atLogin = Environment.GetCommandLineArgs().Contains("--autostart");
+        // A fresh install has no model (the app ships none): on a manual launch, take the user straight to where they get one.
+        _ = Task.Run(async () =>
+        {
+            await Models.RefreshAsync();
+            if (!atLogin && !Models.AnyInstalled) ShowMain(MainPage.Models);
+        });
+        if (!atLogin) Pill.ShowHint();
 
         // Start the engine router now (cheap: the model itself loads on first use) so the first dictation is fast.
         _ = Task.Run(async () =>
@@ -142,4 +152,4 @@ internal sealed class AppHost : IDisposable
     }
 }
 
-internal enum MainPage { History, WordList, Settings }
+internal enum MainPage { History, WordList, Models, Settings }

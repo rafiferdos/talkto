@@ -20,8 +20,10 @@ public sealed class AiCleanupSettings
 public sealed class AppSettings
 {
     public string Hotkey { get; set; } = "Ctrl+Win";
-    /// <summary>"small" or "medium".</summary>
-    public string Model { get; set; } = "small";
+    /// <summary>An engine model id (older files hold "small" or "medium"; <see cref="Talkto.Core.Engine.EngineModels.FromChoice"/> reads both).</summary>
+    public string Model { get; set; } = "kitten-asr-small-enhanced";
+    /// <summary>ISO code such as "en", or "auto" to let the model detect the language (only some models can).</summary>
+    public string Language { get; set; } = "en";
     public string? MicDeviceId { get; set; }
     public string? ExportFolder { get; set; }
     public bool StartWithWindows { get; set; }
