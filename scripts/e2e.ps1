@@ -7,7 +7,7 @@
 # -HandsFree: instead of holding, tap twice (hands-free starts), press Shift (another key must NOT cancel it), wait, tap once more to stop.
 # Measures: release -> text visible in the test window (UI Automation), the app's own release-to-paste log value,
 #           and whether the original clipboard (text, then an image) is restored.
-param([int]$Runs = 5, [int]$HoldSeconds = 10, [switch]$HandsFree)
+param([int]$Runs = 5, [int]$HoldSeconds = 10, [switch]$HandsFree, [string]$ShotPath)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 . "$PSScriptRoot\lib-keys.ps1"
@@ -76,7 +76,13 @@ for ($r = 1; $r -le $Runs + 1; $r++) {
         foreach ($i in 1..2) { [Kb]::Key(0x11, $false); [Kb]::Key(0x5B, $false); Start-Sleep -Milliseconds 100; [Kb]::Key(0x5B, $true); [Kb]::Key(0x11, $true); Start-Sleep -Milliseconds 120 }   # two quick taps
         Start-Sleep -Milliseconds 500
         [Kb]::Key(0x10, $false); [Kb]::Key(0x10, $true)          # Shift: some other key while hands-free
-        Start-Sleep -Seconds $HoldSeconds
+        if ($ShotPath) {   # optional: a picture of the capsule while recording is latched
+            Start-Sleep -Seconds 3
+            $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+            $b = New-Object Drawing.Bitmap 400, 90; $g = [Drawing.Graphics]::FromImage($b)
+            $g.CopyFromScreen([int]($wa.Left + ($wa.Width - 400) / 2), $wa.Bottom - 56 - 70, 0, 0, $b.Size); $g.Dispose(); $b.Save($ShotPath); $b.Dispose()
+            Start-Sleep -Seconds ([Math]::Max(0, $HoldSeconds - 3))
+        } else { Start-Sleep -Seconds $HoldSeconds }
         $release = [Diagnostics.Stopwatch]::StartNew()
         [Kb]::Key(0x11, $false); [Kb]::Key(0x5B, $false); Start-Sleep -Milliseconds 100; [Kb]::Key(0x5B, $true); [Kb]::Key(0x11, $true)   # one more tap stops it
     } else {
