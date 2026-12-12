@@ -1,3 +1,4 @@
+using Talkto.Core.Hotkeys;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.System.Memory;
@@ -11,7 +12,7 @@ namespace Talkto.App.Services;
 internal sealed class Paster(HWND owner)
 {
     private const uint CF_UNICODETEXT = 13;
-    private const int MaxSnapshotBytes = 256 * 1024 * 1024;
+    private const int MaxSnapshotBytes = 32 * 1024 * 1024; // bigger clipboard formats are skipped (not restored)
     private const int RestoreDelayMs = 350; // Chrome and Electron read the clipboard asynchronously after Ctrl+V
 
     private sealed record Item(uint Format, byte[] Data);
@@ -44,7 +45,7 @@ internal sealed class Paster(HWND owner)
     {
         for (int i = 0; i < 250; i++) // up to 5 s
         {
-            if (!Down(0x11) && !Down(0x10) && !Down(0x12) && !Down(0x5B) && !Down(0x5C)) return true;
+            if (!Down(Chord.VkCtrl) && !Down(Chord.VkShift) && !Down(Chord.VkAlt) && !Down(Chord.VkWin) && !Down(0x5C /* right Win */)) return true;
             await Task.Delay(20, ct).ConfigureAwait(false);
         }
         return false;
@@ -140,15 +141,16 @@ internal sealed class Paster(HWND owner)
     private static unsafe void SendCtrlV()
     {
         INPUT* inputs = stackalloc INPUT[4];
-        Key(&inputs[0], 0x11, false); Key(&inputs[1], 0x56, false);
-        Key(&inputs[2], 0x56, true); Key(&inputs[3], 0x11, true);
+        Key(&inputs[0], Chord.VkCtrl, false); Key(&inputs[1], 0x56 /* V */, false);
+        Key(&inputs[2], 0x56, true); Key(&inputs[3], Chord.VkCtrl, true);
         // SendInput returns how many events were injected; fewer means it was blocked (for example by UIPI when
         // the focused app runs as administrator), and nothing would be pasted.
         if (PInvoke.SendInput(4, inputs, sizeof(INPUT)) != 4)
             throw new IOException("Windows blocked the paste. If the target app runs as administrator, talkto must too.");
     }
 
-    private static unsafe void Key(INPUT* i, ushort vk, bool up)
+    /// <summary>Fills one keyboard INPUT, stamped so our own keyboard hook ignores it.</summary>
+    internal static unsafe void Key(INPUT* i, ushort vk, bool up)
     {
         *i = default;
         i->type = INPUT_TYPE.INPUT_KEYBOARD;

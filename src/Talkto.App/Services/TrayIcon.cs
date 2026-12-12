@@ -45,15 +45,7 @@ internal sealed unsafe class TrayIcon : IDisposable
         int sz = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXSMICON);
         fixed (char* p = iconPath)
             _icon = new HICON(PInvoke.LoadImage(HINSTANCE.Null, p, GDI_IMAGE_TYPE.IMAGE_ICON, sz, sz, IMAGE_FLAGS.LR_LOADFROMFILE).Value);
-        AddIcon();
-    }
-
-    private void AddIcon() => Notify(NOTIFY_ICON_MESSAGE.NIM_ADD);
-
-    public void SetPaused(bool paused)
-    {
-        _paused = paused;
-        Notify(NOTIFY_ICON_MESSAGE.NIM_MODIFY);
+        Notify(NOTIFY_ICON_MESSAGE.NIM_ADD);
     }
 
     private void Notify(NOTIFY_ICON_MESSAGE op)
@@ -84,7 +76,7 @@ internal sealed unsafe class TrayIcon : IDisposable
                     if (mouse == 0x202) t.OpenRequested?.Invoke();          // WM_LBUTTONUP
                     else if (mouse == 0x205) t.ShowMenu();                  // WM_RBUTTONUP
                 }
-                else if (msg == t._taskbarCreated) t.AddIcon();             // explorer restarted
+                else if (msg == t._taskbarCreated) t.Notify(NOTIFY_ICON_MESSAGE.NIM_ADD);             // explorer restarted
             }
         }
         catch (Exception e) { Log.Info("tray: " + e.Message); }
@@ -110,7 +102,7 @@ internal sealed unsafe class TrayIcon : IDisposable
         {
             case IdOpen: OpenRequested?.Invoke(); break;
             case IdSettings: SettingsRequested?.Invoke(); break;
-            case IdPause: _paused = !_paused; SetPaused(_paused); PauseToggled?.Invoke(_paused); break;
+            case IdPause: _paused = !_paused; Notify(NOTIFY_ICON_MESSAGE.NIM_MODIFY); PauseToggled?.Invoke(_paused); break;
             case IdQuit: QuitRequested?.Invoke(); break;
         }
     }
@@ -123,9 +115,7 @@ internal sealed unsafe class TrayIcon : IDisposable
     public void Dispose()
     {
         if (_hwnd.IsNull) return;
-        NOTIFYICONDATAW nid = default;
-        nid.cbSize = (uint)sizeof(NOTIFYICONDATAW); nid.hWnd = _hwnd; nid.uID = 1;
-        PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_DELETE, in nid);
+        Notify(NOTIFY_ICON_MESSAGE.NIM_DELETE);
         PInvoke.DestroyWindow(_hwnd); _hwnd = HWND.Null;
         if (!_icon.IsNull) PInvoke.DestroyIcon(_icon);
         s_current = null;

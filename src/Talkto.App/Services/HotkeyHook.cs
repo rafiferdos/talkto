@@ -108,14 +108,8 @@ internal sealed unsafe class HotkeyHook : IDisposable
     private static void SuppressStartMenu()
     {
         INPUT* inputs = stackalloc INPUT[2];
-        for (int i = 0; i < 2; i++)
-        {
-            inputs[i] = default;
-            inputs[i].type = INPUT_TYPE.INPUT_KEYBOARD;
-            inputs[i].Anonymous.ki.wVk = (VIRTUAL_KEY)0xE8; // unassigned virtual key
-            inputs[i].Anonymous.ki.dwFlags = i == 0 ? 0 : KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP;
-            inputs[i].Anonymous.ki.dwExtraInfo = Marker;
-        }
+        Paster.Key(&inputs[0], 0xE8 /* unassigned virtual key */, false);
+        Paster.Key(&inputs[1], 0xE8, true);
         PInvoke.SendInput(2, inputs, sizeof(INPUT));
     }
 
