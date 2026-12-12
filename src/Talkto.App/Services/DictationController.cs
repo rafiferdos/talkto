@@ -15,8 +15,10 @@ internal enum PillState { Idle, Listening, Transcribing, Done, Error, Paused }
 
 /// <summary>
 /// The dictation pipeline: hotkey down -> record; hotkey up -> transcribe -> word list -> optional AI cleanup
-/// -> save -> paste. Hotkey events are serialized through a channel; transcription runs off that loop so a new
-/// recording can start while the previous text is still being processed (pastes stay in order).
+/// -> save -> paste. Hotkey events are serialized through a channel (only the loop thread touches the microphone);
+/// transcription runs off that loop so a new recording can start while the previous text is still being processed.
+/// Pastes stay in order and never happen while the user is holding the hotkey for the next recording.
+/// Rule: once the engine returned text, that text is saved even if a later step fails.
 /// </summary>
 internal sealed class DictationController : IDisposable
 {
@@ -36,6 +38,7 @@ internal sealed class DictationController : IDisposable
     private DateTime _lastEngineUseUtc = DateTime.MinValue;
     private DateTime _recordStartUtc;
     private volatile bool _listening;
+    private string? _micNote;
     private int _generation;
 
     /// <summary>Raised on any thread; the UI marshals to its dispatcher.</summary>
@@ -50,39 +53,51 @@ internal sealed class DictationController : IDisposable
         (_hook, _audio, _engine, _paster, _store, _settings) = (hook, audio, engine, paster, store, settings);
         _hook.Action += a => _events.Writer.TryWrite(a);   // never block the keyboard hook
         _audio.Level += l => Level?.Invoke(l);
+        // Hitting the recording limit or losing the mic: stop and process what was captured so far.
+        _audio.LimitReached += () => { _micNote = "Recording limit reached"; _events.Writer.TryWrite(HotkeyAction.Stop); };
+        _audio.DeviceLost += why => { _micNote = "Mic disconnected"; Log.Info("audio: " + why); _events.Writer.TryWrite(HotkeyAction.Stop); };
         _ = Task.Run(LoopAsync);
     }
 
     private async Task LoopAsync()
     {
-        try
+        while (!_cts.IsCancellationRequested)
         {
-            await foreach (var a in _events.Reader.ReadAllAsync(_cts.Token))
+            try
             {
-                try
+                await foreach (var a in _events.Reader.ReadAllAsync(_cts.Token))
                 {
-                    switch (a)
+                    try
                     {
-                        case HotkeyAction.Start: OnStart(); break;
-                        case HotkeyAction.Stop: OnStop(); break;
-                        case HotkeyAction.Cancel: OnCancel(); break;
+                        switch (a)
+                        {
+                            case HotkeyAction.Start: OnStart(); break;
+                            case HotkeyAction.Stop: OnStop(); break;
+                            case HotkeyAction.Cancel: OnCancel(); break;
+                        }
                     }
+                    catch (Exception e) { RecoverFromLoopError(e); }
                 }
-                catch (Exception e)
-                {
-                    Log.Info("dictation: " + e);
-                    _listening = false; _audio.Stop();
-                    Emit(PillState.Error, "Microphone problem: " + e.Message);
-                }
+                return; // channel completed (shutting down)
             }
+            catch (OperationCanceledException) { return; }
+            catch (Exception e) { Log.Info("dictation: input loop failed, restarting it: " + e); }
         }
-        catch (OperationCanceledException) { }
+    }
+
+    private void RecoverFromLoopError(Exception e)
+    {
+        Log.Info("dictation: " + e);
+        _listening = false;
+        try { _audio.Stop(); } catch (Exception e2) { Log.Info("audio: " + e2.Message); }
+        Emit(PillState.Error, "Recording failed: " + e.Message);
     }
 
     private void OnStart()
     {
         if (Paused || _hook.Recording || _listening) return;
         _listening = true;
+        _micNote = null;
         _recordStartUtc = DateTime.UtcNow;
         Interlocked.Increment(ref _generation);
         _audio.Start(_settings().MicDeviceId);
@@ -95,7 +110,7 @@ internal sealed class DictationController : IDisposable
     {
         if (!_listening) return;
         _listening = false; _audio.Stop();
-        Log.Info("dictation: cancelled (another key was pressed)");
+        Log.Info("dictation: cancelled (another key was pressed, or paused)");
         Emit(Paused ? PillState.Paused : PillState.Idle, null);
     }
 
@@ -104,12 +119,13 @@ internal sealed class DictationController : IDisposable
         if (!_listening) return;
         _listening = false;
         var pcm = _audio.Stop();
+        var note = _micNote; _micNote = null;
         var stopped = Stopwatch.StartNew();
         int ms = WavWriter.DurationMs(pcm.Length);
         if (ms < MinClipMs) { Log.Info($"dictation: ignored a {ms} ms tap"); Emit(PillState.Idle, null); return; }
         Emit(PillState.Transcribing, null);
         var gen = _generation;
-        _ = Task.Run(() => ProcessAsync(pcm, ms, _recordStartUtc, stopped, gen));
+        _ = Task.Run(() => ProcessAsync(pcm, ms, _recordStartUtc, stopped, gen, note));
     }
 
     private async Task WarmUpAsync()
@@ -124,80 +140,99 @@ internal sealed class DictationController : IDisposable
         catch (Exception e) when (e is not OperationCanceledException) { Log.Info("dictation: warm-up failed: " + e.Message); }
     }
 
-    private async Task ProcessAsync(byte[] pcm, int durationMs, DateTime startedUtc, Stopwatch sinceStop, int generation)
+    private async Task ProcessAsync(byte[] pcm, int durationMs, DateTime startedUtc, Stopwatch sinceStop, int generation, string? micNote)
     {
-        await _pipeline.WaitAsync(_cts.Token).ConfigureAwait(false);
         try
         {
-            var settings = _settings();
-            if (AudioLevel.Peak(pcm) < SilencePeak)
-            {
-                Log.Info("dictation: clip was silent");
-                Emit(PillState.Error, "Didn't hear anything. Check your microphone.", generation);
-                return;
-            }
-
-            var wav = WavWriter.ToWavBytes(pcm);
-            var audioPath = Path.Combine(Paths.AudioDir, startedUtc.ToLocalTime().ToString("yyyy"), startedUtc.ToLocalTime().ToString("MM"),
-                startedUtc.ToLocalTime().ToString("yyyyMMdd-HHmmss-fff") + ".wav");
-            try { Directory.CreateDirectory(Path.GetDirectoryName(audioPath)!); await File.WriteAllBytesAsync(audioPath, wav); }
-            catch (IOException e) { Log.Info("dictation: could not save audio: " + e.Message); audioPath = null!; }
-
-            var model = EngineModels.FromChoice(settings.Model);
-            string rawText = "", finalText = ""; IReadOnlyList<string> tags = [];
-            long engineMs = 0, aiMs = 0;
-            try
-            {
-                var client = await _engine.EnsureStartedAsync(_cts.Token).ConfigureAwait(false);
-                var sw = Stopwatch.StartNew();
-                var result = await client.TranscribeAsync(wav, model, durationMs / 1000.0, _cts.Token).ConfigureAwait(false);
-                engineMs = sw.ElapsedMilliseconds;
-                _lastEngineUseUtc = DateTime.UtcNow;
-
-                rawText = result.EnrichText; tags = result.Tags;
-                finalText = WordList.Apply(result.Text.Trim(), _store.GetWords());
-
-                if (settings.AiCleanup.Enabled && finalText.Length > 0)
-                {
-                    sw.Restart();
-                    var ai = await _ai.CleanAsync(new AiCleanupOptions(settings.AiCleanup.BaseUrl, settings.AiCleanup.Model,
-                        SecretStore.Unprotect(settings.AiCleanup.ApiKeyProtected), settings.AiCleanup.Prompt, TimeSpan.FromSeconds(10)),
-                        finalText, _cts.Token).ConfigureAwait(false);
-                    aiMs = sw.ElapsedMilliseconds;
-                    if (ai.Error != null) Log.Info("dictation: " + ai.Error);
-                    finalText = ai.Text;
-                }
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                Log.Info("dictation: failed: " + e.Message);
-                Save(startedUtc, durationMs, "", "", [], model, audioPath, (int)sinceStop.ElapsedMilliseconds, "failed", e.Message);
-                Emit(PillState.Error, e is EngineException ? e.Message : "Something went wrong: " + e.Message, generation);
-                return;
-            }
-
-            if (finalText.Length == 0)
-            {
-                Save(startedUtc, durationMs, rawText, "", tags, model, audioPath, (int)sinceStop.ElapsedMilliseconds, "empty", null);
-                Emit(PillState.Error, "No speech detected.", generation);
-                return;
-            }
-
-            // Saved before pasting: if the paste fails the text is still in the history.
-            var id = Save(startedUtc, durationMs, rawText, finalText, tags, model, audioPath, (int)sinceStop.ElapsedMilliseconds, "ok", null);
-            long releaseToPaste = -1;
-            try { await _paster.PasteAsync(finalText, () => releaseToPaste = sinceStop.ElapsedMilliseconds, _cts.Token).ConfigureAwait(false); }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                Log.Info("dictation: paste failed: " + e.Message);
-                Emit(PillState.Error, "Couldn't paste. The text is in your history.", generation);
-                return;
-            }
-            Log.Info($"dictation: #{id} audio {durationMs} ms | engine {engineMs} ms | ai {aiMs} ms | release-to-paste {releaseToPaste} ms");
-            Emit(PillState.Done, null, generation);
+            await _pipeline.WaitAsync(_cts.Token).ConfigureAwait(false);
+            try { await RunPipelineAsync(pcm, durationMs, startedUtc, sinceStop, generation, micNote).ConfigureAwait(false); }
+            finally { _pipeline.Release(); }
         }
         catch (OperationCanceledException) { }
-        finally { _pipeline.Release(); }
+        catch (Exception e) // last resort: the spinner must never stay up with no explanation
+        {
+            Log.Info("dictation: unexpected failure: " + e);
+            Emit(PillState.Error, "Dictation failed: " + e.Message, generation);
+        }
+    }
+
+    private async Task RunPipelineAsync(byte[] pcm, int durationMs, DateTime startedUtc, Stopwatch sinceStop, int generation, string? micNote)
+    {
+        var settings = _settings();
+        if (AudioLevel.Peak(pcm) < SilencePeak)
+        {
+            Log.Info("dictation: clip was silent");
+            Emit(PillState.Error, "Didn't hear anything. Check your microphone.", generation);
+            return;
+        }
+
+        var wav = WavWriter.ToWavBytes(pcm);
+        var local = startedUtc.ToLocalTime();
+        string? audioPath = Path.Combine(Paths.AudioDir, local.ToString("yyyy"), local.ToString("MM"), local.ToString("yyyyMMdd-HHmmss-fff") + ".wav");
+        try { Directory.CreateDirectory(Path.GetDirectoryName(audioPath)!); await File.WriteAllBytesAsync(audioPath, wav, _cts.Token).ConfigureAwait(false); }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {   // the recording is a bonus; losing it must not lose the dictation
+            Log.Info("dictation: could not save audio: " + e.Message); audioPath = null;
+        }
+
+        var model = EngineModels.FromChoice(settings.Model);
+        TranscriptionResult result; long engineMs;
+        try
+        {
+            var client = await _engine.EnsureStartedAsync(_cts.Token).ConfigureAwait(false);
+            var sw = Stopwatch.StartNew();
+            result = await client.TranscribeAsync(wav, model, durationMs / 1000.0, _cts.Token).ConfigureAwait(false);
+            engineMs = sw.ElapsedMilliseconds;
+            _lastEngineUseUtc = DateTime.UtcNow;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Log.Info("dictation: engine failed: " + e.Message);
+            Save(startedUtc, durationMs, "", "", [], model, audioPath, (int)sinceStop.ElapsedMilliseconds, "failed", e.Message);
+            Emit(PillState.Error, e is EngineException ? e.Message : "Something went wrong: " + e.Message, generation);
+            return;
+        }
+
+        // From here on we have real text. Nothing below may discard it.
+        var finalText = result.Text.Trim();
+        try { finalText = WordList.Apply(finalText, _store.GetWords()); }
+        catch (Exception e) when (e is not OperationCanceledException) { Log.Info("dictation: word list skipped: " + e.Message); }
+
+        long aiMs = 0; string? aiNote = null;
+        if (settings.AiCleanup.Enabled && finalText.Length > 0)
+        {
+            var sw = Stopwatch.StartNew();
+            var ai = await _ai.CleanAsync(new AiCleanupOptions(settings.AiCleanup.BaseUrl, settings.AiCleanup.Model,
+                SecretStore.Unprotect(settings.AiCleanup.ApiKeyProtected), settings.AiCleanup.Prompt, TimeSpan.FromSeconds(10)),
+                finalText, _cts.Token).ConfigureAwait(false);
+            aiMs = sw.ElapsedMilliseconds;
+            if (ai.Error != null) { Log.Info("dictation: " + ai.Error); aiNote = "Pasted without AI cleanup"; }
+            finalText = ai.Text;
+        }
+
+        if (finalText.Length == 0)
+        {
+            Save(startedUtc, durationMs, result.EnrichText, "", result.Tags, model, audioPath, (int)sinceStop.ElapsedMilliseconds, "empty", null);
+            Emit(PillState.Error, "No speech detected.", generation);
+            return;
+        }
+
+        // Saved before pasting: if the paste fails the text is still in the history.
+        var id = Save(startedUtc, durationMs, result.EnrichText, finalText, result.Tags, model, audioPath, (int)sinceStop.ElapsedMilliseconds, "ok", null);
+
+        // Never paste while the user is holding the hotkey for the next recording (it would arrive as Win+Ctrl+V).
+        while (_listening) await Task.Delay(50, _cts.Token).ConfigureAwait(false);
+
+        long releaseToPaste = -1;
+        try { await _paster.PasteAsync(finalText, () => releaseToPaste = sinceStop.ElapsedMilliseconds, _cts.Token).ConfigureAwait(false); }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Log.Info("dictation: paste failed: " + e.Message);
+            Emit(PillState.Error, id != 0 ? "Couldn't paste. Text is in History." : "Couldn't paste or save the text.", generation);
+            return;
+        }
+        Log.Info($"dictation: #{id} audio {durationMs} ms | engine {engineMs} ms | ai {aiMs} ms | release-to-paste {releaseToPaste} ms");
+        Emit(PillState.Done, micNote ?? aiNote, generation);
     }
 
     private long Save(DateTime startedUtc, int durationMs, string raw, string text, IReadOnlyList<string> tags, string model, string? audioPath, int latencyMs, string status, string? error)
@@ -218,10 +253,11 @@ internal sealed class DictationController : IDisposable
         StateChanged?.Invoke(state == PillState.Idle && Paused ? PillState.Paused : state, message);
     }
 
+    /// <summary>Pausing goes through the same channel as the hotkey so only the loop thread touches the microphone.</summary>
     public void SetPaused(bool paused)
     {
         Paused = paused;
-        if (paused && _listening) { _listening = false; _audio.Stop(); }
+        if (paused) _events.Writer.TryWrite(HotkeyAction.Cancel);
         Emit(paused ? PillState.Paused : PillState.Idle, null);
     }
 
@@ -229,6 +265,6 @@ internal sealed class DictationController : IDisposable
     {
         _cts.Cancel();
         _events.Writer.TryComplete();
-        _audio.Dispose();
+        try { _audio.Dispose(); } catch (Exception e) { Log.Info("audio: " + e.Message); }
     }
 }
