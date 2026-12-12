@@ -42,7 +42,7 @@ public partial class App : Application
         }
     }
 
-    private const string ShowEventName = @"Local	alkto-show";
+    private const string ShowEventName = @"Local\talkto-show";
     private EventWaitHandle? _showEvent;
 
     private void WatchForSecondLaunch()

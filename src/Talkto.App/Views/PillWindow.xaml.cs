@@ -169,7 +169,7 @@ internal sealed partial class PillWindow : Window
         {
             _envelope = 0; Array.Clear(_history); _sampleAcc = 0; _shownSecond = -1;
             _listenStartTicks = Stopwatch.GetTimestamp();
-            Elapsed.Text = "0:00"; ElapsedBrush.Color = Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF);
+            Elapsed.Text = "0:00"; ElapsedBrush.Color = _highContrast ? _lineColor : Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF); // high contrast: the system text colour, never white-on-white
             SetStops(listening: true);
         }
         else { _sweep = -0.3; SetStops(listening: false); }
@@ -235,7 +235,7 @@ internal sealed partial class PillWindow : Window
 
     private void ShowWindow()
     {
-        if (!_visible) Place();
+        if (!_visible) { Place(); SetRegionFor(1, 1); } // nothing may swallow clicks while the capsule is invisible (pre-warm, login)
         AppWindow.Show(false);
         // Above everything, including full-screen windows: HWND_TOPMOST; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW
         PInvoke.SetWindowPos(_hwnd, new HWND(-1), 0, 0, 0, 0, (Windows.Win32.UI.WindowsAndMessaging.SET_WINDOW_POS_FLAGS)(0x0001 | 0x0002 | 0x0010 | 0x0040));
@@ -348,7 +348,8 @@ internal sealed partial class PillWindow : Window
         if (_holdUntilS > 0 && NowS() >= _holdUntilS)
         {
             _holdUntilS = 0;
-            if (RestingState?.Invoke() == PillState.Paused) ShowPaused(); else Dismiss();
+            _state = RestingState?.Invoke() ?? PillState.Idle; // so a click on the capsule that replaced an error is not taken for a click on the error
+            if (_state == PillState.Paused) ShowPaused(); else Dismiss();
         }
 
         bool settled = _w.Settled && _h.Settled && _lift.Settled;
@@ -398,7 +399,7 @@ internal sealed partial class PillWindow : Window
             {
                 _shownSecond = sec;
                 Elapsed.Text = $"{sec / 60}:{sec % 60:00}";
-                if (sec >= 570) ElapsedBrush.Color = Color.FromArgb(0xFF, 0xFF, 0xB8, 0x4D);
+                if (sec >= 570 && !_highContrast) ElapsedBrush.Color = Color.FromArgb(0xFF, 0xFF, 0xB8, 0x4D);
             }
         }
         Elapsed.Opacity = _listenOnly * Math.Clamp((t - 1.6) / 0.4, 0, 1);
@@ -423,6 +424,17 @@ internal sealed partial class PillWindow : Window
         {
             PillState.Listening => "Listening", PillState.Transcribing => "Transcribing", PillState.Paused => "Paused",
             PillState.Error => message ?? "Error", PillState.Done => "Pasted", _ => "Ready" });
+        // A name on a window that never takes focus is not read out by itself: raise a notification so Narrator speaks the change.
+        if (state is PillState.Idle) return;
+        try
+        {
+            var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(Root)
+                       ?? Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(Root);
+            peer.RaiseNotificationEvent(Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationKind.ActionCompleted,
+                Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.ImportantMostRecent,
+                state == PillState.Done ? "Pasted" : message ?? state.ToString(), "talkto-pill");
+        }
+        catch (Exception e) { Log.Info("pill: could not announce the state: " + e.Message); }
     }
 
     // ------------------------------------------------------------------ drag (the window never activates, so there is no title bar to grab)
@@ -449,7 +461,9 @@ internal sealed partial class PillWindow : Window
         if (!_dragging) return;
         _dragging = false; Root.ReleasePointerCaptures();
         if (!_moved) { Clicked?.Invoke(); return; }
+        _scale = PInvoke.GetDpiForWindow(_hwnd) / 96.0; // the drop may be on a monitor with another scale than the one Place() measured
         int ax = AppWindow.Position.X + (int)(CanvasW * _scale / 2), ay = AppWindow.Position.Y + (int)((CanvasH - BottomMargin) * _scale);
+        _regionW = _regionH = 0; SetRegionFor(_w.Target, _h.Target);
         _anchor = (ax, ay);
         Moved?.Invoke(ax, ay);
     }
