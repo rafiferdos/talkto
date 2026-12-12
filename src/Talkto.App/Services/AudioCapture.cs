@@ -7,7 +7,7 @@ namespace Talkto.App.Services;
 /// <summary>Records the microphone as 16 kHz mono 16-bit PCM (what the engine wants) and reports a live level.</summary>
 internal sealed class AudioCapture : IDisposable
 {
-    private const int MaxBytes = WavWriter.SampleRate * 2 * 600; // 10 minutes
+    private const int MaxBytes = WavWriter.BytesPerSecond * 600; // 10 minutes
     private readonly object _gate = new();      // guards _pcm
     private readonly object _control = new();   // serialises Start/Stop (pause and shutdown can come from other threads)
     private MemoryStream _pcm = new();
@@ -21,7 +21,7 @@ internal sealed class AudioCapture : IDisposable
     public event Action? LimitReached;
     /// <summary>The microphone stopped delivering audio mid-recording (unplugged, device error).</summary>
     public event Action<string>? DeviceLost;
-    public bool IsRecording { get; private set; }
+    private bool IsRecording { get; set; }
 
     public static IReadOnlyList<(string Id, string Name)> ListMics()
     {
@@ -91,12 +91,12 @@ internal sealed class AudioCapture : IDisposable
 
     private void StartFeed(string wavPath)
     {
-        var data = File.ReadAllBytes(wavPath).AsMemory(44);
+        var data = File.ReadAllBytes(wavPath).AsMemory(WavWriter.HeaderSize);
         _feed = new CancellationTokenSource();
         var ct = _feed.Token;
         _ = Task.Run(async () =>
         {
-            const int chunk = WavWriter.SampleRate * 2 / 50; // 20 ms
+            const int chunk = WavWriter.BytesPerSecond / 50; // 20 ms
             for (int i = 0; i < data.Length && !ct.IsCancellationRequested; i += chunk)
             {
                 Append(data.Span.Slice(i, Math.Min(chunk, data.Length - i)));
@@ -119,7 +119,12 @@ internal sealed class AudioCapture : IDisposable
                 try { r.DataAvailable -= OnData; r.RecordingStopped -= OnRecorderStopped; r.Dispose(); }
                 catch (Exception e) { Log.Info("audio: dispose failed: " + e.Message); }
             }
-            lock (_gate) return _pcm.ToArray();
+            lock (_gate)
+            {
+                var data = _pcm.ToArray();
+                _pcm = new MemoryStream(0); // don't keep the finished recording (and its spare capacity) alive while idle
+                return data;
+            }
         }
     }
 
