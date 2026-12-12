@@ -7,20 +7,7 @@
 param([int]$Runs = 5, [int]$HoldSeconds = 10)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
-Add-Type @'
-using System; using System.Runtime.InteropServices;
-public static class Kb {
-  [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr extra; }
-  [StructLayout(LayoutKind.Explicit)] struct U { [FieldOffset(0)] public KEYBDINPUT ki; [FieldOffset(0)] public long pad1; [FieldOffset(8)] public long pad2; [FieldOffset(16)] public long pad3; }
-  [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public U u; }
-  [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint n, INPUT[] i, int size);
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-  public static void Key(ushort vk, bool up) {
-    var i = new INPUT[1]; i[0].type = 1; i[0].u.ki.wVk = vk; i[0].u.ki.dwFlags = (uint)((up ? 2 : 0) | (vk == 0x5B ? 1 : 0));
-    SendInput(1, i, Marshal.SizeOf(typeof(INPUT)));
-  }
-}
-'@
+. "$PSScriptRoot\lib-keys.ps1"
 
 $repo = Split-Path $PSScriptRoot -Parent
 $exe  = Join-Path $env:LOCALAPPDATA 'Programs\talkto\talkto.exe'
@@ -29,7 +16,7 @@ $wav  = Join-Path $repo 'tests\fixtures\tts-10s.wav'
 $expectStart = 'Please remind me to send the quarterly report'
 
 Get-Process talkto, multimodal, multimodal-server -ErrorAction SilentlyContinue | Stop-Process -Force
-Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+$notepadBefore = @(Get-Process notepad -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })   # never touch Notepad windows that were already open
 Start-Sleep 1; Remove-Item $log -ErrorAction SilentlyContinue
 $env:TALKTO_TEST_AUDIO = $wav
 Start-Process $exe | Out-Null
@@ -84,4 +71,5 @@ $results | Format-Table -AutoSize
 $ok = $results | Where-Object { $_.Kind -eq 'text clipboard' -and $_.PasteOk } | ForEach-Object { $_.ReleaseToTextMs } | Sort-Object
 if ($ok) { "median release->text (text runs): $($ok[[int]($ok.Count / 2)]) ms, min $($ok[0]), max $($ok[-1])" }
 
-Get-Process talkto, multimodal, multimodal-server, notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process talkto, multimodal, multimodal-server -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process notepad -ErrorAction SilentlyContinue | Where-Object { $notepadBefore -notcontains $_.Id } | Stop-Process -Force   # only the Notepad this script opened
