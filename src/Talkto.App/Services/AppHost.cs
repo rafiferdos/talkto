@@ -1,0 +1,110 @@
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Talkto.App.Views;
+using Talkto.Core.Hotkeys;
+using Talkto.Core.Settings;
+using Talkto.Core.Storage;
+
+namespace Talkto.App.Services;
+
+/// <summary>Owns every long-lived service and window. One instance for the life of the process.</summary>
+internal sealed class AppHost : IDisposable
+{
+    private readonly DispatcherQueue _ui = DispatcherQueue.GetForCurrentThread();
+    private MainWindow? _main;
+    private bool _disposed;
+
+    public AppSettings Settings { get; private set; } = new();
+    public DictationStore Store { get; private set; } = null!;
+    public HotkeyHook Hook { get; private set; } = null!;
+    public DictationController Controller { get; private set; } = null!;
+    public EngineHost Engine { get; } = new();
+    public AudioCapture Audio { get; } = new();
+    public TrayIcon Tray { get; private set; } = null!;
+    public PillWindow Pill { get; private set; } = null!;
+
+    public void Start()
+    {
+        Log.Info("talkto: starting");
+        Settings = SettingsStore.Load(Paths.SettingsFile);
+        Store = new DictationStore(Paths.Db);
+
+        var chord = Chord.TryParse(Settings.Hotkey, out var c) ? c : Chord.Default;
+        Pill = new PillWindow(Settings.PillX, Settings.PillY, chord.ToString());
+        Pill.Moved += (x, y) => { Settings.PillX = x; Settings.PillY = y; SaveSettings(); };
+        Pill.ShowPill();
+
+        Tray = new TrayIcon();
+        Hook = new HotkeyHook(chord);
+        Controller = new DictationController(Hook, Audio, Engine, new Paster(Tray.Handle), Store, () => Settings);
+        Controller.StateChanged += (s, m) => _ui.TryEnqueue(() => Pill.SetState(s, m));
+        Controller.Level += Pill.PushLevel;
+
+        Tray.OpenRequested += () => ShowMain(MainPage.History);
+        Tray.SettingsRequested += () => ShowMain(MainPage.Settings);
+        Tray.PauseToggled += paused => Controller.SetPaused(paused);
+        Tray.QuitRequested += Quit;
+
+        Hook.Start();
+        Log.Info($"talkto: ready, hotkey {chord}");
+
+        // Start the engine router now (cheap: the model itself loads on first use) so the first dictation is fast.
+        _ = Task.Run(async () =>
+        {
+            try { await Engine.EnsureStartedAsync(); }
+            catch (Exception e) { Log.Info("engine: " + e.Message); _ui.TryEnqueue(() => Pill.SetState(PillState.Error, e.Message)); }
+        });
+    }
+
+    public void SaveSettings()
+    {
+        try { SettingsStore.Save(Paths.SettingsFile, Settings); }
+        catch (IOException e) { Log.Info("settings: could not save: " + e.Message); }
+    }
+
+    /// <summary>Applies a new hotkey immediately; returns false if the text is not a valid shortcut.</summary>
+    public bool ApplyHotkey(string text)
+    {
+        if (!Chord.TryParse(text, out var chord)) return false;
+        Hook.Chord = chord;
+        Settings.Hotkey = chord.ToString();
+        Pill.SetHotkeyText(chord.ToString());
+        SaveSettings();
+        return true;
+    }
+
+    public void ShowMain(MainPage page)
+    {
+        _ui.TryEnqueue(() =>
+        {
+            if (_main == null)
+            {
+                _main = new MainWindow(this);
+                // Destroyed on close (not hidden) so an idle app holds no UI memory.
+                _main.Closed += (_, _) => { _main = null; GC.Collect(); };
+            }
+            _main.NavigateTo(page);
+            _main.Activate();
+        });
+    }
+
+    public void Quit()
+    {
+        Log.Info("talkto: quitting");
+        Dispose();
+        Application.Current.Exit();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        Hook?.Dispose();
+        Controller?.Dispose();
+        Tray?.Dispose();
+        Engine.Dispose();
+        Store?.Dispose();
+    }
+}
+
+internal enum MainPage { History, WordList, Settings }
