@@ -5,6 +5,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Talkto.App.Services;
+using Talkto.Core.Engine;
 using Talkto.Core.Export;
 using Talkto.Core.Storage;
 using Windows.ApplicationModel.DataTransfer;
@@ -80,12 +81,12 @@ internal sealed partial class HistoryPage : UserControl
     private void ShowDetail(HistoryItem? item)
     {
         bool has = item != null;
-        CopyButton.IsEnabled = ExportButton.IsEnabled = DeleteButton.IsEnabled = has && item!.Record.Status == "ok";
+        CopyButton.IsEnabled = ExportButton.IsEnabled = has && item!.Record.Status == "ok";
         DeleteButton.IsEnabled = has;
         if (item == null) { Meta.Text = ""; Body.Text = "Select a dictation to see it here."; TagsText.Text = ""; return; }
 
         var r = item.Record;
-        Meta.Text = $"{item.Subtitle} · {r.Model.Replace("kitten-asr-", "").Replace("-enhanced", "")} model · {r.LatencyMs / 1000.0:0.0} s to finish";
+        Meta.Text = $"{item.Subtitle} · {EngineModels.DisplayName(r.Model)} model · {r.LatencyMs / 1000.0:0.0} s to finish";
         Body.Text = r.Status == "ok" ? r.Text : item.Preview;
         var tags = r.Tags.Where(t => !t.StartsWith("emphasis:", StringComparison.Ordinal)).ToList();
         TagsText.Text = tags.Count > 0 ? "Tone: " + string.Join(", ", tags) : "";
@@ -99,11 +100,11 @@ internal sealed partial class HistoryPage : UserControl
             var data = new DataPackage();
             data.SetText(item.Record.Text);
             Clipboard.SetContent(data);
-            Tell(InfoBarSeverity.Success, "Copied to the clipboard.", null);
+            Tell(InfoBarSeverity.Success, "Copied to the clipboard.");
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
         {
-            Tell(InfoBarSeverity.Error, "Couldn't copy: another app is using the clipboard. Try again.", null);
+            Tell(InfoBarSeverity.Error, "Couldn't copy: another app is using the clipboard. Try again.");
         }
     }
 
@@ -145,11 +146,11 @@ internal sealed partial class HistoryPage : UserControl
             try { File.Delete(audio); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { audioLeft = true; Log.Info("history: could not delete " + audio + ": " + ex.Message); }
         Reload();
-        if (audioLeft) Tell(InfoBarSeverity.Warning, "Deleted, but the audio file couldn't be removed. It is in the audio folder under Open data folder.", null);
-        else Tell(InfoBarSeverity.Informational, "Deleted.", null);
+        if (audioLeft) Tell(InfoBarSeverity.Warning, "Deleted, but the audio file couldn't be removed. It is in the audio folder under Open data folder.");
+        else Tell(InfoBarSeverity.Informational, "Deleted.");
     }
 
-    private void Tell(InfoBarSeverity severity, string message, string? exportedPath)
+    private void Tell(InfoBarSeverity severity, string message, string? exportedPath = null)
     {
         _lastExport = exportedPath;
         Notice.Severity = severity; Notice.Message = message; Notice.IsOpen = true;

@@ -1,12 +1,8 @@
 using System.Numerics;
-using Microsoft.UI;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Talkto.App.Services;
 using Windows.Graphics;
@@ -33,13 +29,15 @@ internal sealed partial class PillWindow : Window
     private DateTime _listenStart;
     private float _latest, _envelope;
     private int _tick;
-    private FrameworkElement[] _views = [];
-    private PillState _state = PillState.Idle;
-    private string _hotkeyText = "";
+    private FrameworkElement[] _views;
+    private PillState _state;
+    private string _hotkeyText;
 
     /// <summary>Where the pill settles after a message: Idle, or Paused if dictation is paused.</summary>
     public Func<PillState>? RestingState { get; set; }
-    private bool _dragging; private PointInt32 _dragWindow; private Windows.Graphics.PointInt32 _dragCursor; private bool _moved;
+    private bool _dragging, _moved;
+    private PointInt32 _dragWindow, _dragCursor;
+    private int _shownSecond = -1;
     private readonly HWND _hwnd;
 
     /// <summary>Raised after the user dragged the pill somewhere (x, y in screen pixels).</summary>
@@ -136,7 +134,7 @@ internal sealed partial class PillWindow : Window
 
         if (state == PillState.Listening)
         {
-            _listenStart = DateTime.UtcNow; _envelope = 0; Array.Clear(_history); _tick = 0;
+            _listenStart = DateTime.UtcNow; _envelope = 0; Array.Clear(_history); _tick = 0; _shownSecond = -1;
             _frame.Start();
         }
         else _frame.Stop();
@@ -179,7 +177,11 @@ internal sealed partial class PillWindow : Window
             for (int i = 0; i < BarCount; i++) _bars[i].Height = 4 + 22 * _history[i];
         }
         var t = DateTime.UtcNow - _listenStart;
-        Elapsed.Text = $"{(int)t.TotalMinutes}:{t.Seconds:00}";
+        if ((int)t.TotalSeconds != _shownSecond)
+        {
+            _shownSecond = (int)t.TotalSeconds;
+            Elapsed.Text = $"{(int)t.TotalMinutes}:{t.Seconds:00}";
+        }
         RecDot.Opacity = 0.55 + 0.45 * Math.Abs(Math.Sin(t.TotalSeconds * 3));
     }
 

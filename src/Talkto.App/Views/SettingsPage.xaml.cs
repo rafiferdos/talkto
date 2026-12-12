@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Talkto.App.Services;
+using Talkto.Core.Engine;
 using Talkto.Core.Hotkeys;
 using Talkto.Core.Settings;
 
@@ -26,7 +27,7 @@ internal sealed partial class SettingsPage : UserControl
         InitializeComponent();
 
         HotkeyButton.Content = S.Hotkey;
-        ModelBox.SelectedIndex = S.Model == "medium" ? 1 : 0;
+        ModelBox.SelectedItem = ModelBox.Items.OfType<ComboBoxItem>().First(i => (string)i.Tag == EngineModels.ToChoice(EngineModels.FromChoice(S.Model)));
         ExportPath.Text = string.IsNullOrWhiteSpace(S.ExportFolder) ? "Not set. You'll be asked the first time you export." : S.ExportFolder;
 
         MicBox.Items.Add(new ComboBoxItem { Content = "System default", Tag = "" });
@@ -65,7 +66,7 @@ internal sealed partial class SettingsPage : UserControl
         var k = Chord.Normalize(vk);
         if (down)
         {
-            if (k == 0x1B && _down.Count == 0) { StopRecording(); HotkeyButton.Content = S.Hotkey; return; } // Esc
+            if (k == Chord.VkEsc && _down.Count == 0) { StopRecording(); HotkeyButton.Content = S.Hotkey; return; } // Esc
             _down.Add(k); _peak.Add(k);
             HotkeyButton.Content = Describe();
             return;
@@ -74,18 +75,15 @@ internal sealed partial class SettingsPage : UserControl
         if (_down.Count == 0 && _peak.Count > 0) Finish();
     }
 
-    private string Describe() => new Chord(_peak.Contains(Chord.VkCtrl), _peak.Contains(Chord.VkWin), _peak.Contains(Chord.VkAlt),
-        _peak.Contains(Chord.VkShift), MainKey()).ToString() + " …";
-
-    private int MainKey() => _peak.FirstOrDefault(k => k is not (Chord.VkCtrl or Chord.VkWin or Chord.VkAlt or Chord.VkShift));
+    private string Describe() => Chord.FromKeys(_peak) + " …";
 
     private void Finish()
     {
-        var text = new Chord(_peak.Contains(Chord.VkCtrl), _peak.Contains(Chord.VkWin), _peak.Contains(Chord.VkAlt),
-            _peak.Contains(Chord.VkShift), MainKey()).ToString();
+        var accepted = _host.ApplyHotkey(Chord.FromKeys(_peak).ToString());
         StopRecording();
-        if (_host.ApplyHotkey(text)) { HotkeyButton.Content = S.Hotkey; HotkeyHelp.Text = "Saved. Hold it to talk, release to paste."; }
-        else { HotkeyButton.Content = S.Hotkey; HotkeyHelp.Text = "That shortcut won't work. Use two modifier keys (like Ctrl+Win), or a modifier plus a key."; }
+        HotkeyButton.Content = S.Hotkey;
+        HotkeyHelp.Text = accepted ? "Saved. Hold it to talk, release to paste."
+            : "That shortcut won't work. Use two modifier keys (like Ctrl+Win), or a modifier plus a key.";
     }
 
     private void StopRecording()

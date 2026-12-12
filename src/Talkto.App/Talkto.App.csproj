@@ -19,8 +19,6 @@
     <EnableMsixTooling>true</EnableMsixTooling>
     <PublishAot>true</PublishAot>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <EnableUnsafeBlocks>true</EnableUnsafeBlocks>
-    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
 

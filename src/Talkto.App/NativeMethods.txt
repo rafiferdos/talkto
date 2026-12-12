@@ -41,9 +41,6 @@ GetWindowLongPtr
 SetWindowLongPtr
 GetDpiForWindow
 DwmSetWindowAttribute
-SetWindowPos
-MonitorFromPoint
-GetMonitorInfo
 RegisterWindowMessage
 GetModuleHandle
 CloseHandle

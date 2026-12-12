@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.Http;
 using System.Net.Sockets;
 using Talkto.Core.Engine;
 using Windows.Win32;
@@ -24,8 +23,8 @@ internal sealed class EngineHost : IDisposable
     private bool _disposed;
 
     /// <summary>Valid after <see cref="EnsureStartedAsync"/> succeeded.</summary>
-    public EngineClient? Client { get; private set; }
-    public bool ProcessRunning => _proc is { HasExited: false };
+    private EngineClient? Client { get; set; }
+    private bool ProcessRunning => _proc is { HasExited: false };
 
     /// <summary>Starts the engine if needed and waits until it answers /health. Throws EngineException on failure.</summary>
     public async Task<EngineClient> EnsureStartedAsync(CancellationToken ct = default)

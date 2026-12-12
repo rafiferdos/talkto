@@ -18,10 +18,10 @@ internal sealed class AppHost : IDisposable
     public DictationStore Store { get; private set; } = null!;
     public HotkeyHook Hook { get; private set; } = null!;
     public DictationController Controller { get; private set; } = null!;
-    public EngineHost Engine { get; } = new();
-    public AudioCapture Audio { get; } = new();
-    public TrayIcon Tray { get; private set; } = null!;
-    public PillWindow Pill { get; private set; } = null!;
+    private EngineHost Engine { get; } = new();
+    private AudioCapture Audio { get; } = new();
+    private TrayIcon Tray { get; set; } = null!;
+    private PillWindow Pill { get; set; } = null!;
 
     public void Start()
     {
@@ -38,7 +38,7 @@ internal sealed class AppHost : IDisposable
         Hook = new HotkeyHook(chord);
         Controller = new DictationController(Hook, Audio, Engine, new Paster(Tray.Handle), Store, () => Settings);
         Controller.StateChanged += (s, m) => _ui.TryEnqueue(() => Pill.SetState(s, m));
-        Controller.Level += Pill.PushLevel;
+        Audio.Level += Pill.PushLevel;
         Pill.RestingState = () => Controller.Paused ? PillState.Paused : PillState.Idle;
 
         Tray.OpenRequested += () => ShowMain(MainPage.History);
