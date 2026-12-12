@@ -101,9 +101,9 @@ internal sealed partial class PillWindow : Window
         AppWindow.IsShownInSwitchers = false;
 
         // No-activate + tool window: clicks and Show never take focus, and no taskbar / Alt+Tab entry.
-        const int GWL_EXSTYLE = -20; const nint WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOOLWINDOW = 0x80;
+        const int GWL_EXSTYLE = -20; const nint WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOOLWINDOW = 0x80, WS_EX_TOPMOST = 0x8;
         var ex = PInvoke.GetWindowLongPtr(_hwnd, (Windows.Win32.UI.WindowsAndMessaging.WINDOW_LONG_PTR_INDEX)GWL_EXSTYLE);
-        PInvoke.SetWindowLongPtr(_hwnd, (Windows.Win32.UI.WindowsAndMessaging.WINDOW_LONG_PTR_INDEX)GWL_EXSTYLE, ex | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
+        PInvoke.SetWindowLongPtr(_hwnd, (Windows.Win32.UI.WindowsAndMessaging.WINDOW_LONG_PTR_INDEX)GWL_EXSTYLE, ex | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST);
 
         // The window is an invisible canvas: no DWM rounding, border or non-client shadow of its own.
         int noRound = 1, noBorder = unchecked((int)0xFFFFFFFE), ncOff = 1;  // DWMWCP_DONOTROUND, DWMWA_COLOR_NONE, DWMNCRP_DISABLED
