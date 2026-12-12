@@ -25,7 +25,7 @@ internal sealed partial class PillWindow : Window
 {
     // Geometry in DIP. The capsule sits at the bottom centre of the canvas; the canvas is bigger than any capsule so it can grow without resizing the window.
     private const int CanvasW = 380, CanvasH = 88, BottomMargin = 18, FullH = 40, PausedH = 28, BorderPx = 2;
-    private const double ListenW = 232, BusyW = 168, MinW = 112, MaxW = 340, LineW = 140, LineH = 24, TextMaxW = 276;
+    private const double ListenW = 232, HandsFreeW = 296, BusyW = 168, MinW = 112, MaxW = 340, LineW = 140, LineH = 24, TextMaxW = 276;
     private const double DoneHoldS = 1.6, ErrorHoldS = 3.2, HintHoldS = 2.5, LiftDip = 6;
 
     private enum Face { Hidden, Listening, Busy, Message, Paused }
@@ -143,6 +143,7 @@ internal sealed partial class PillWindow : Window
         switch (state)
         {
             case PillState.Listening: BeginLive(Face.Listening, ListenW); break;
+            case PillState.HandsFree: BeginLive(Face.Listening, HandsFreeW, handsFree: true); break;
             case PillState.Transcribing: BeginLive(Face.Busy, BusyW); break;
             case PillState.Done: ShowMessage(Icon.Check, message ?? "Pasted", DoneHoldS); break;
             case PillState.Error: ShowMessage(Icon.Warn, message ?? "Something went wrong", ErrorHoldS); break;
@@ -155,9 +156,12 @@ internal sealed partial class PillWindow : Window
 
     private enum Icon { None, Check, Warn, Pause }
 
-    private void BeginLive(Face face, double width)
+    private void BeginLive(Face face, double width, bool handsFree = false)
     {
         bool listening = face == Face.Listening;
+        HandsFreeLabel.Visibility = handsFree ? Visibility.Visible : Visibility.Collapsed;
+        Voice.HorizontalAlignment = handsFree ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+        Voice.Margin = handsFree ? new Thickness(104, 0, 0, 0) : new Thickness(0);
         Appear(width, FullH);
         _face = face;
         _holdUntilS = 0;
@@ -422,7 +426,7 @@ internal sealed partial class PillWindow : Window
     {
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Root, state switch
         {
-            PillState.Listening => "Listening", PillState.Transcribing => "Transcribing", PillState.Paused => "Paused",
+            PillState.Listening => "Listening", PillState.HandsFree => "Hands-free recording. Click the capsule or press the shortcut to stop.", PillState.Transcribing => "Transcribing", PillState.Paused => "Paused",
             PillState.Error => message ?? "Error", PillState.Done => "Pasted", _ => "Ready" });
         // A name on a window that never takes focus is not read out by itself: raise a notification so Narrator speaks the change.
         if (state is PillState.Idle) return;

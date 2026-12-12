@@ -38,6 +38,12 @@ internal sealed unsafe class HotkeyHook : IDisposable
 
     public HotkeyHook(Chord chord) => _machine = new HotkeyStateMachine(chord);
 
+    /// <summary>Double-tap hands-free on or off.</summary>
+    public bool HandsFree { set { lock (_gate) _machine.HandsFree = value; } }
+
+    /// <summary>The recording ended by another route (capsule click, limit, lost mic): leave latched mode so the next press starts normally.</summary>
+    public void EndHandsFree() { lock (_gate) _machine.EndLatched(); }
+
     public Chord Chord
     {
         get { lock (_gate) return _machine.Chord; }
@@ -97,7 +103,7 @@ internal sealed unsafe class HotkeyHook : IDisposable
 
         if (usesWin && !Recording)
         {
-            if (action == HotkeyAction.Start) _winUsed = true;
+            if (action is HotkeyAction.Start or HotkeyAction.StartHandsFree || action == HotkeyAction.Stop && down) _winUsed = true; // a Stop on a key press is the hands-free stop
             // Releasing Win after using it in a chord would open the Start menu. A throwaway key press
             // while Win is still held makes Windows treat the Win press as part of a combination.
             if (Chord.Normalize(vk) == Chord.VkWin && !down && _winUsed) { _winUsed = false; SuppressStartMenu(); }

@@ -25,6 +25,8 @@ public sealed class AppSettings
     public string? MicDeviceId { get; set; }
     public string? ExportFolder { get; set; }
     public bool StartWithWindows { get; set; }
+    /// <summary>Press the hotkey twice quickly to record until the next press.</summary>
+    public bool HandsFree { get; set; } = true;
     /// <summary>Where the user dragged the capsule: its bottom-centre point, in screen pixels. Null = bottom centre of the active monitor.</summary>
     public int? PillAnchorX { get; set; }
     public int? PillAnchorY { get; set; }

@@ -1,6 +1,7 @@
 namespace Talkto.Core.Hotkeys;
 
-public enum HotkeyAction { None, Start, Stop, Cancel }
+/// <summary>StartHandsFree = a double tap: recording keeps going after the keys are released, until the chord is pressed again.</summary>
+public enum HotkeyAction { None, Start, Stop, Cancel, StartHandsFree }
 
 /// <summary>A hold-to-talk chord: modifiers, optionally plus one main key. Modifier-only chords need at least two.</summary>
 public sealed record Chord(bool Ctrl, bool Win, bool Alt, bool Shift, int Key)
@@ -102,42 +103,81 @@ public sealed record Chord(bool Ctrl, bool Win, bool Alt, bool Shift, int Key)
 /// Turns raw key up/down events into Start/Stop/Cancel for a hold-to-talk chord.
 /// Starts only when exactly the chord's keys are down; any other key while active cancels
 /// (so Ctrl+Win+D still switches desktops); after Stop/Cancel nothing starts until every chord key is released.
+/// Hands-free: a tap (held under <see cref="TapMs"/>) followed by a second press within <see cref="DoubleTapGapMs"/>
+/// starts a latched recording. While latched every other key is ignored (the user is working in another app) and
+/// the chord has to be released once and then pressed again to stop. There is deliberately no Esc: one stray key
+/// in another app must not throw away a long recording.
 /// </summary>
-public sealed class HotkeyStateMachine(Chord chord)
+public sealed class HotkeyStateMachine(Chord chord, Func<long>? nowMs = null)
 {
-    private enum State { Idle, Active, WaitRelease }
+    public const int TapMs = 300, DoubleTapGapMs = 450;
+
+    private enum State { Idle, Active, WaitRelease, Latched }
 
     private readonly HashSet<int> _down = [];
+    private readonly Func<long> _now = nowMs ?? (() => Environment.TickCount64);
     private State _state = State.Idle;
     private IReadOnlySet<int> _keys = chord.Keys;
+    private long _pressedAt, _tappedAt;
+    private bool _tapped, _armed;
 
     public Chord Chord
     {
         get;
-        set { field = value; _keys = value.Keys; _state = State.Idle; }
+        set { field = value; _keys = value.Keys; _state = State.Idle; _tapped = false; }
     } = chord;
 
-    public bool IsActive => _state == State.Active;
+    /// <summary>Turn double-tap hands-free off to get plain hold-to-talk only.</summary>
+    public bool HandsFree { get; set; } = true;
+    public bool IsActive => _state is State.Active or State.Latched;
+    public bool IsLatched => _state == State.Latched;
+
+    /// <summary>The recording ended some other way (a click on the capsule, the 10-minute limit, a lost mic): leave latched mode.</summary>
+    public void EndLatched()
+    {
+        if (_state != State.Latched) return;
+        _tapped = false;
+        _state = _keys.Overlaps(_down) ? State.WaitRelease : State.Idle;
+    }
 
     public HotkeyAction OnKey(int vk, bool down)
     {
         var k = Chord.Normalize(vk);
         var wasDown = _down.Contains(k);
         if (down) _down.Add(k); else _down.Remove(k);
+        if (down && !_keys.Contains(k) && _state != State.Latched) _tapped = false; // another key between the taps: not a double tap
 
         switch (_state)
         {
             case State.Idle:
-                if (down && !wasDown && _down.SetEquals(_keys)) { _state = State.Active; return HotkeyAction.Start; }
+                if (down && !wasDown && _down.SetEquals(_keys))
+                {
+                    var now = _now();
+                    if (HandsFree && _tapped && now - _tappedAt <= DoubleTapGapMs)
+                    {
+                        _tapped = false; _armed = false; _state = State.Latched; return HotkeyAction.StartHandsFree;
+                    }
+                    _pressedAt = now; _state = State.Active; return HotkeyAction.Start;
+                }
                 return HotkeyAction.None;
 
             case State.Active:
                 if (down)
                 {
                     if (wasDown || _keys.Contains(k)) return HotkeyAction.None;
-                    _state = State.WaitRelease; return HotkeyAction.Cancel;
+                    _state = State.WaitRelease; _tapped = false; return HotkeyAction.Cancel;
                 }
-                if (_keys.Contains(k)) { _state = State.WaitRelease; return HotkeyAction.Stop; }
+                if (_keys.Contains(k))
+                {
+                    var now = _now();
+                    _tapped = now - _pressedAt < TapMs; _tappedAt = now;
+                    _state = State.WaitRelease; return HotkeyAction.Stop;
+                }
+                return HotkeyAction.None;
+
+            case State.Latched:
+                if (!down && !_keys.Overlaps(_down)) _armed = true;   // everything let go once
+                if (down && !wasDown && _armed && _down.SetEquals(_keys)) { _state = State.WaitRelease; return HotkeyAction.Stop; }
                 return HotkeyAction.None;
 
             default: // WaitRelease

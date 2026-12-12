@@ -10,7 +10,7 @@ using Talkto.Core.Text;
 
 namespace Talkto.App.Services;
 
-internal enum PillState { Idle, Listening, Transcribing, Done, Error, Paused }
+internal enum PillState { Idle, Listening, HandsFree, Transcribing, Done, Error, Paused }
 
 /// <summary>
 /// The dictation pipeline: hotkey down -> record; hotkey up -> transcribe -> word list -> optional AI cleanup
@@ -69,7 +69,8 @@ internal sealed class DictationController : IDisposable
                     {
                         switch (a)
                         {
-                            case HotkeyAction.Start: OnStart(); break;
+                            case HotkeyAction.Start: OnStart(false); break;
+                            case HotkeyAction.StartHandsFree: OnStart(true); break;
                             case HotkeyAction.Stop: OnStop(); break;
                             case HotkeyAction.Cancel: OnCancel(); break;
                         }
@@ -91,21 +92,22 @@ internal sealed class DictationController : IDisposable
         Emit(PillState.Error, "Recording failed: " + e.Message);
     }
 
-    private void OnStart()
+    private void OnStart(bool handsFree)
     {
-        if (Paused || _hook.Recording || _listening) return;
+        if (Paused || _hook.Recording || _listening) { if (handsFree) _hook.EndHandsFree(); return; }
         _listening = true;
         _micNote = null;
         _recordStartUtc = DateTime.UtcNow;
         Interlocked.Increment(ref _generation);
         _audio.Start(_settings().MicDeviceId);
-        Emit(PillState.Listening, null);
-        Log.Info("dictation: listening");
+        Emit(handsFree ? PillState.HandsFree : PillState.Listening, null);
+        Log.Info(handsFree ? "dictation: listening (hands-free)" : "dictation: listening");
         if (DateTime.UtcNow - _lastEngineUseUtc > TimeSpan.FromMinutes(4)) _ = WarmUpAsync(); // load the model while the user speaks
     }
 
     private void OnCancel()
     {
+        _hook.EndHandsFree();
         if (!_listening) return;
         _listening = false; _audio.Stop();
         Log.Info("dictation: cancelled (another key was pressed, or paused)");
@@ -114,6 +116,7 @@ internal sealed class DictationController : IDisposable
 
     private void OnStop()
     {
+        _hook.EndHandsFree(); // however the recording ended (key, capsule click, limit, lost mic), latched mode ends with it
         if (!_listening) return;
         _listening = false;
         var pcm = _audio.Stop();
@@ -266,6 +269,9 @@ internal sealed class DictationController : IDisposable
         if (generation is { } g && (g != Volatile.Read(ref _generation) || _listening)) return;
         StateChanged?.Invoke(state == PillState.Idle && Paused ? PillState.Paused : state, message);
     }
+
+    /// <summary>Stops a hands-free recording and pastes it (the capsule was clicked). Goes through the same channel as the keys.</summary>
+    public void StopHandsFree() => _events.Writer.TryWrite(HotkeyAction.Stop);
 
     /// <summary>Pausing goes through the same channel as the hotkey so only the loop thread touches the microphone.</summary>
     public void SetPaused(bool paused)

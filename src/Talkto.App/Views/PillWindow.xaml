@@ -48,6 +48,10 @@
                 <Grid x:Name="LiveGroup" Opacity="0">
                     <Ellipse x:Name="RecDot" Width="6" Height="6" HorizontalAlignment="Left" VerticalAlignment="Center"
                              Margin="20,0,0,0" Fill="{ThemeResource RecBrush}" />
+                    <!-- Hands-free only: says what is happening, since there is no key held down to remind you. -->
+                    <TextBlock x:Name="HandsFreeLabel" Text="Hands-free" FontSize="11" Visibility="Collapsed"
+                               HorizontalAlignment="Left" VerticalAlignment="Center" Margin="34,0,0,0"
+                               Foreground="{ThemeResource InkDimBrush}" />
                     <Polyline x:Name="Voice" Width="140" Height="24" StrokeThickness="2" StrokeLineJoin="Round"
                               StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                               HorizontalAlignment="Center" VerticalAlignment="Center">

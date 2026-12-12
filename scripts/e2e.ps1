@@ -4,9 +4,10 @@
 # and no key is sent unless it really is the foreground window, so the script can never type into a window you have open.
 # The microphone is replaced by the 10 s TTS clip through the TALKTO_TEST_AUDIO hook, so the run is reproducible.
 # Run with Windows PowerShell 5.1 and -STA:  powershell -STA -File scripts\e2e.ps1 [-Runs 5]
+# -HandsFree: instead of holding, tap twice (hands-free starts), press Shift (another key must NOT cancel it), wait, tap once more to stop.
 # Measures: release -> text visible in the test window (UI Automation), the app's own release-to-paste log value,
 #           and whether the original clipboard (text, then an image) is restored.
-param([int]$Runs = 5, [int]$HoldSeconds = 10)
+param([int]$Runs = 5, [int]$HoldSeconds = 10, [switch]$HandsFree)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 . "$PSScriptRoot\lib-keys.ps1"
@@ -71,10 +72,19 @@ for ($r = 1; $r -le $Runs + 1; $r++) {
     else { [System.Windows.Forms.Clipboard]::SetText("ORIGINAL-CLIPBOARD-$r") }
     Focus-Sink; Start-Sleep -Milliseconds 200
 
-    [Kb]::Key(0x11, $false); [Kb]::Key(0x5B, $false)             # Ctrl+Win down
-    Start-Sleep -Seconds $HoldSeconds
-    $release = [Diagnostics.Stopwatch]::StartNew()
-    [Kb]::Key(0x5B, $true); [Kb]::Key(0x11, $true)               # release
+    if ($HandsFree) {
+        foreach ($i in 1..2) { [Kb]::Key(0x11, $false); [Kb]::Key(0x5B, $false); Start-Sleep -Milliseconds 100; [Kb]::Key(0x5B, $true); [Kb]::Key(0x11, $true); Start-Sleep -Milliseconds 120 }   # two quick taps
+        Start-Sleep -Milliseconds 500
+        [Kb]::Key(0x10, $false); [Kb]::Key(0x10, $true)          # Shift: some other key while hands-free
+        Start-Sleep -Seconds $HoldSeconds
+        $release = [Diagnostics.Stopwatch]::StartNew()
+        [Kb]::Key(0x11, $false); [Kb]::Key(0x5B, $false); Start-Sleep -Milliseconds 100; [Kb]::Key(0x5B, $true); [Kb]::Key(0x11, $true)   # one more tap stops it
+    } else {
+        [Kb]::Key(0x11, $false); [Kb]::Key(0x5B, $false)         # Ctrl+Win down
+        Start-Sleep -Seconds $HoldSeconds
+        $release = [Diagnostics.Stopwatch]::StartNew()
+        [Kb]::Key(0x5B, $true); [Kb]::Key(0x11, $true)           # release
+    }
 
     $text = ''
     while ($release.Elapsed.TotalSeconds -lt 15) { $text = Get-SinkText; if ($text -like "$expectStart*") { break }; Start-Sleep -Milliseconds 20 }

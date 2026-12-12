@@ -32,12 +32,16 @@ internal sealed class AppHost : IDisposable
         var chord = Chord.TryParse(Settings.Hotkey, out var c) ? c : Chord.Default;
         Pill = new PillWindow(Settings.PillAnchorX, Settings.PillAnchorY, chord.ToString());
         Pill.Moved += (x, y) => { Settings.PillAnchorX = x; Settings.PillAnchorY = y; SaveSettings(); };
-        Pill.Clicked += () => { if (Pill.State == PillState.Error) ShowMain(MainPage.History); }; // an error capsule leads to the History
+        Pill.Clicked += () =>
+        {
+            if (Pill.State == PillState.Error) ShowMain(MainPage.History);       // an error capsule leads to the History
+            else if (Pill.State == PillState.HandsFree) Controller.StopHandsFree(); // a click is the other way to stop a hands-free recording
+        };
         Pill.Prewarm(); // the capsule is hidden until the first dictation; render it once now so that first show is instant
         RefreshStartupRegistration();
 
         Tray = new TrayIcon();
-        Hook = new HotkeyHook(chord);
+        Hook = new HotkeyHook(chord) { HandsFree = Settings.HandsFree };
         Controller = new DictationController(Hook, Audio, Engine, new Paster(Tray.Handle), Store, () => Settings);
         Controller.StateChanged += (s, m) => _ui.TryEnqueue(() => Pill.SetState(s, m));
         Audio.Level += Pill.PushLevel;
