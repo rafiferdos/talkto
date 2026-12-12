@@ -24,7 +24,18 @@ C# / .NET 10, WinUI 3 + Windows App SDK 2.7 (unpackaged, self-contained, Native 
 ## Commands
 - Build the engine: `pwsh scripts/engine-setup.ps1` (needs VS 2022 Build Tools, CMake 3.28+). Binaries land in `engine/build-engine/bin/Release`.
 - Test audio: `powershell -File scripts/make-test-audio.ps1 -TextFile <txt> -Out <wav> [-Rate n]` (Windows PowerShell 5.1).
-- App build/test commands: added as the app is created.
+- Unit tests: `dotnet test --project tests/Talkto.Core.Tests` (global.json opts in to Microsoft.Testing.Platform; xunit v3).
+- Build the app: `dotnet build src/Talkto.App -c Debug -p:Platform=x64`.
+- Install (Native AOT publish, per-user, Start menu shortcut, model download): `pwsh scripts/install.ps1 [-Launch]`. The AOT link step needs the VS Installer folder on PATH (the script does it).
+- Benchmarks: `dotnet run scripts/bench.cs` (engine), `pwsh scripts/resources.ps1` (idle/loaded RAM+CPU), `powershell -STA -File scripts/e2e.ps1` (hotkey -> paste; takes over keyboard and focus).
+- `TALKTO_TEST_AUDIO=<wav>` makes the app use that file instead of the microphone (test hook).
+
+## App notes
+- Layout: `Services/` (hook, audio, engine host, paster, tray, controller, AppHost), `Views/` (pill, main window, pages). `AppHost` owns everything; `DictationController` is the pipeline.
+- Native AOT gotchas hit so far: casting `Application.Resources[...]` results to `Brush` throws InvalidCast under AOT (declare brushes in XAML with ThemeResource instead); `await` is not allowed in an `unsafe` class (mark only the pointer methods unsafe); the JIT Debug build can hide AOT-only crashes, so smoke-test the published build after UI changes.
+- Hotkey is a WH_KEYBOARD_LL hook (RegisterHotKey cannot do Ctrl+Win). Own injected keys carry `HotkeyHook.Marker` so the hook ignores them.
+- The engine listens on a random port per launch and only the process the app started is trusted. Release builds only run the engine from `<app>\enginein\Release`.
+- Rule from review: once the engine returned text, that text is saved even if a later step fails.
 
 ## Engine notes (verified on this PC, 2026-12-12)
 - Kitten-ASR on Windows CPU is not in the docs, but `packaging/runners.json` (`windows-x64-cpu` -> `kitten-asr`) has a native MSVC recipe. `scripts/engine-setup.ps1` follows it and works (needed extra: `/bigobj` for server.cc, `kasr.dll` copied next to the exe, `lanes.json` at `<bin>/../share/multimodal/`).
