@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using Talkto.Core.Audio;
@@ -96,11 +97,14 @@ internal sealed class AudioCapture : IDisposable
         var ct = _feed.Token;
         _ = Task.Run(async () =>
         {
-            const int chunk = WavWriter.BytesPerSecond / 50; // 20 ms
-            for (int i = 0; i < data.Length && !ct.IsCancellationRequested; i += chunk)
+            // Paced by a stopwatch, not by Task.Delay(20): Windows timers tick every ~15.6 ms, which would run the feed slower than real time.
+            var clock = Stopwatch.StartNew();
+            int fed = 0;
+            while (fed < data.Length && !ct.IsCancellationRequested)
             {
-                Append(data.Span.Slice(i, Math.Min(chunk, data.Length - i)));
-                try { await Task.Delay(20, ct); } catch (OperationCanceledException) { break; }
+                int due = (int)Math.Min(data.Length, clock.Elapsed.TotalSeconds * WavWriter.BytesPerSecond) & ~1; // whole samples
+                if (due > fed) { Append(data.Span[fed..due]); fed = due; }
+                try { await Task.Delay(10, ct); } catch (OperationCanceledException) { break; }
             }
         });
     }
