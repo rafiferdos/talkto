@@ -16,6 +16,10 @@ One person at a Windows 11 PC (a developer who works across VS Code, Chrome, Dis
 
 talkto is a lean, fully local hold-to-talk dictation app (an alternative to Wispr Flow). Speech-to-text runs on-device with Kitten-ASR. Every dictation is kept in a searchable history that can be exported to Markdown for Obsidian. Success: text lands in the focused app about 1.2 s after release, nothing leaves the machine, and idle cost is near zero.
 
+## Notes (added 2026-12-13)
+
+talkto is also a voice-first note taker in the spirit of Google Keep: a masonry grid of coloured cards (text, checklists, images, voice notes), pinned/archive/trash, labels, search, light and dark. A voice note keeps its audio and its annotated transcript (emotion, delivery, pauses, non-verbal sounds shown inline). Notes is the home screen of the main window; dictation into any other app is unchanged. Speech models are downloaded by the user from inside the app (the app ships none). Hands-free dictation: press the hotkey twice quickly and it keeps recording until the next press. Not in scope: reminders, sync, sharing, drag-to-reorder.
+
 ## Positioning
 
 Local and private: no account, no cloud, no sync. Native (WinUI 3, Native AOT), not Electron.
@@ -25,7 +29,7 @@ Local and private: no account, no cloud, no sync. Native (WinUI 3, Native AOT), 
 - Hold a global hotkey (default Ctrl+Win, configurable), speak, release; text is pasted by clipboard + Ctrl+V and the original clipboard is restored.
 - The floating indicator must never take focus (the paste would land in it) and must never block clicks on other windows.
 - States the indicator must communicate: listening (with live mic level), transcribing, done (pasted), error, paused.
-- English only in V1. Excluded: meeting mode, system audio, speaker detection, TTS, sync, accounts.
+- English by default (other languages only where a downloaded model supports them). Excluded: meeting mode, system audio, speaker detection, TTS, sync, accounts.
 - Recording limit 10 minutes; clips under 300 ms are ignored.
 
 ## Brand Commitments

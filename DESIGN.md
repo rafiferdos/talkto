@@ -42,3 +42,16 @@ Position: bottom centre of the monitor holding the foreground window, 56 px abov
 - Never takes focus (`WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`); always on top, re-asserted on every show.
 - The window is a fixed 380 x 88 DIP transparent canvas; everything outside the capsule is click-through (window region).
 - Same ink in both themes is deliberate: contrast against arbitrary app content matters more than matching the system theme.
+
+## Notes (Keep-inspired, 2026-12-13)
+
+**Idea:** Keep's calm paper cards, with one living object of glass and light (the orb) as the only drama.
+
+- **Canvas** is flat: `#FFFFFF` light, `#202124` dark. Chrome (title bar, rail) is Mica. Type is Segoe UI Variable; icons are Segoe Fluent Icons.
+- **Note colours** are stored by name and shown in their light or dark variant by theme (table in `Talkto.Core/Notes/NoteColors.cs`, enforced by a unit test: primary text at least 4.5:1 and secondary text at least 4.5:1 on every colour, in both themes). Secondary text is `#34373A` (light) and `#D2D5D9` (dark).
+- **Cards** are 240 px wide masonry columns (1 to 6 by width), 8 px radius, 1 px border (needed on the default colour; the colours carry themselves), 12 px gap, 16 px inner padding (internal spacing never exceeds the gap rule for the grid: cards are denser than sections by design, like Keep). Hover lifts the card 2 px and reveals its toolbar; pinned notes sit in their own section above Others.
+- **Editor** is a centred sheet (max 600 px) that the card grows into. Autosave. Esc closes.
+- **Orb stage** is an ink panel (`#14161C`, the capsule's ink) in both themes, so the orb needs no light-theme variant. Default orb colour is an aurora teal (`#5CFFC8`, 14.3:1 on the ink), which doubles as the accent.
+- **Tone in the text:** emotion and delivery spans are tinted highlights, emphasis is text weight, pauses and non-verbal sounds are small inline glyphs, the accent is one label. Cards show the dominant tone as a chip.
+- **Motion:** card to editor (connected animation), masonry reflow (implicit offset animations), hover lift, pin and colour changes, checklist tick that draws itself, staggered first load, undo snackbar, orb intro. All UI motion under 300 ms, ease-out, transform/opacity only. Reduced motion (Windows "Animation effects" off) snaps everything and freezes the orb.
+- **High contrast:** cards use system colours with a visible border.
