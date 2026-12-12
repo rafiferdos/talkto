@@ -33,7 +33,7 @@
         </Grid.Resources>
 
         <Border x:Name="Capsule" Width="40" Height="40" CornerRadius="20" Opacity="0"
-                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,12"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"
                 Background="{ThemeResource InkBrush}" BorderBrush="{ThemeResource InkEdgeBrush}" BorderThickness="1">
             <Border.RenderTransform>
                 <TranslateTransform x:Name="CapsuleShift" />

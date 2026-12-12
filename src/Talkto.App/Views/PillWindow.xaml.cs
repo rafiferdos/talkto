@@ -24,9 +24,9 @@ namespace Talkto.App.Views;
 internal sealed partial class PillWindow : Window
 {
     // Geometry in DIP. The capsule sits at the bottom centre of the canvas; the canvas is bigger than any capsule so it can grow without resizing the window.
-    private const int CanvasW = 380, CanvasH = 88, BottomMargin = 12, FullH = 40, PausedH = 28, BorderPx = 2;
+    private const int CanvasW = 380, CanvasH = 88, BottomMargin = 18, FullH = 40, PausedH = 28, BorderPx = 2;
     private const double ListenW = 232, BusyW = 168, MinW = 112, MaxW = 340, LineW = 140, LineH = 24, TextMaxW = 276;
-    private const double DoneHoldS = 1.6, ErrorHoldS = 3.2, HintHoldS = 2.5, LiftDip = 10;
+    private const double DoneHoldS = 1.6, ErrorHoldS = 3.2, HintHoldS = 2.5, LiftDip = 6;
 
     private enum Face { Hidden, Listening, Busy, Message, Paused }
 
@@ -289,7 +289,7 @@ internal sealed partial class PillWindow : Window
         int cw = (int)(widthDip * _scale), ch = (int)(heightDip * _scale);
         int left = (w - cw) / 2 - m, right = (w + cw) / 2 + m;
         int bottom = h - (int)(BottomMargin * _scale) + m + (int)(LiftDip * _scale), top = h - (int)(BottomMargin * _scale) - ch - m;
-        PInvoke.SetWindowRgn(_hwnd, PInvoke.CreateRectRgn(Math.Max(0, left), Math.Max(0, top), Math.Min(w, right), Math.Min(h - 2, bottom)), true); // stop short of the window's last pixel rows: DWM draws a faint line along the bottom edge
+        PInvoke.SetWindowRgn(_hwnd, PInvoke.CreateRectRgn(Math.Max(0, left), Math.Max(0, top), Math.Min(w, right), Math.Min(h, bottom)), true); // BottomMargin keeps this rectangle several pixels clear of the window's bottom edge, where DWM draws a faint line
     }
 
     // ------------------------------------------------------------------ render loop

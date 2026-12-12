@@ -33,7 +33,7 @@ Visual decisions that are meant to last. The main window follows stock Windows 1
 Position: bottom centre of the monitor holding the foreground window, 56 px above the work-area edge, unless the user dragged it (the capsule's bottom-centre point is remembered).
 
 ### Motion
-- Appear: rises 10 px, fades in, width springs open from 40 px. Dismiss: sinks 8 px, narrows, fades; the window then hides.
+- Appear: rises 6 px, fades in, width springs open from 40 px. Dismiss: sinks 8 px, narrows, fades; the window then hides.
 - Springs (stiffness 650, damping 40, about 4 % overshoot, about 200 ms) drive width, height and lift; opacity uses exponential smoothing (about 50 ms time constant).
 - One render loop runs only while something moves or is timed; capped near 70 Hz.
 - Reduced motion (Windows "Animation effects" off): sizes snap, no overshoot, no drifting or sweeping; transcribing shows the words "Transcribing…" instead of the sweep.
