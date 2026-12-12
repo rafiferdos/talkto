@@ -72,7 +72,10 @@ internal sealed unsafe class HotkeyHook : IDisposable
         {
             if (code >= 0 && s_current is { } self) self.OnKey((KBDLLHOOKSTRUCT*)lParam.Value, (uint)wParam.Value);
         }
-        catch (Exception) { /* an exception must never cross into native code */ }
+        catch (Exception e)
+        {   // an exception must never cross into native code; log it so a stuck hotkey is diagnosable
+            try { Log.Info("hook: " + e); } catch (Exception) { }
+        }
         return PInvoke.CallNextHookEx(HHOOK.Null, code, wParam, lParam);
     }
 

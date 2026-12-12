@@ -69,7 +69,11 @@ internal static class SecretStore
     {
         if (protectedBase64.Length == 0) return "";
         try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(protectedBase64), null, DataProtectionScope.CurrentUser)); }
-        catch (Exception e) when (e is CryptographicException or FormatException) { return ""; }
+        catch (Exception e) when (e is CryptographicException or FormatException)
+        {
+            Log.Info("secret: stored API key can't be decrypted (different Windows account?): " + e.Message);
+            return "";
+        }
     }
 }
 

@@ -94,10 +94,17 @@ internal sealed partial class HistoryPage : UserControl
     private void Copy_Click(object sender, RoutedEventArgs e)
     {
         if (List.SelectedItem is not HistoryItem item) return;
-        var data = new DataPackage();
-        data.SetText(item.Record.Text);
-        Clipboard.SetContent(data);
-        Tell(InfoBarSeverity.Success, "Copied to the clipboard.", null);
+        try
+        {
+            var data = new DataPackage();
+            data.SetText(item.Record.Text);
+            Clipboard.SetContent(data);
+            Tell(InfoBarSeverity.Success, "Copied to the clipboard.", null);
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+        {
+            Tell(InfoBarSeverity.Error, "Couldn't copy: another app is using the clipboard. Try again.", null);
+        }
     }
 
     private async void Export_Click(object sender, RoutedEventArgs e)
@@ -133,10 +140,13 @@ internal sealed partial class HistoryPage : UserControl
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 
         _host.Store.Delete(item.Id);
+        bool audioLeft = false;
         if (item.Record.AudioPath is { } audio)
-            try { File.Delete(audio); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            try { File.Delete(audio); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { audioLeft = true; Log.Info("history: could not delete " + audio + ": " + ex.Message); }
         Reload();
-        Tell(InfoBarSeverity.Informational, "Deleted.", null);
+        if (audioLeft) Tell(InfoBarSeverity.Warning, "Deleted, but the audio file couldn't be removed. It is in the audio folder under Open data folder.", null);
+        else Tell(InfoBarSeverity.Informational, "Deleted.", null);
     }
 
     private void Tell(InfoBarSeverity severity, string message, string? exportedPath)

@@ -82,8 +82,9 @@ internal sealed class EngineHost : IDisposable
             if (_job.IsNull) return;
             JOBOBJECT_EXTENDED_LIMIT_INFORMATION info = default;
             info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            PInvoke.SetInformationJobObject(_job, JOBOBJECTINFOCLASS.JobObjectExtendedLimitInformation, &info, (uint)sizeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION));
-            PInvoke.AssignProcessToJobObject(_job, new HANDLE(p.Handle));
+            if (!PInvoke.SetInformationJobObject(_job, JOBOBJECTINFOCLASS.JobObjectExtendedLimitInformation, &info, (uint)sizeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION))
+                || !PInvoke.AssignProcessToJobObject(_job, new HANDLE(p.Handle)))
+                Log.Info("engine: could not bind to the kill-on-close job; it may outlive talkto if talkto is killed");
         }
         catch (Exception e) { Log.Info("engine: job object failed: " + e.Message); }
     }
@@ -91,7 +92,8 @@ internal sealed class EngineHost : IDisposable
     private void StopProcess()
     {
         Client = null;
-        try { if (_proc is { HasExited: false }) _proc.Kill(entireProcessTree: true); } catch (Exception) { }
+        try { if (_proc is { HasExited: false }) _proc.Kill(entireProcessTree: true); }
+        catch (Exception e) { Log.Info("engine: could not stop the old engine process: " + e.Message); }
         _proc?.Dispose(); _proc = null;
     }
 

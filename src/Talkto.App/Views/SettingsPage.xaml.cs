@@ -12,6 +12,7 @@ internal sealed partial class SettingsPage : UserControl
     private readonly AppHost _host;
     private readonly MainWindow _window;
     private bool _loading = true;
+    private bool _keyUnreadable;
 
     // shortcut recorder
     private bool _recording;
@@ -38,6 +39,7 @@ internal sealed partial class SettingsPage : UserControl
         AiFields.Visibility = S.AiCleanup.Enabled ? Visibility.Visible : Visibility.Collapsed;
         AiUrl.Text = S.AiCleanup.BaseUrl; AiModel.Text = S.AiCleanup.Model;
         AiKey.Password = SecretStore.Unprotect(S.AiCleanup.ApiKeyProtected);
+        _keyUnreadable = S.AiCleanup.ApiKeyProtected.Length > 0 && AiKey.Password.Length == 0;
         AiPrompt.Text = S.AiCleanup.Prompt;
 
         Unloaded += (_, _) => StopRecording();
@@ -135,7 +137,7 @@ internal sealed partial class SettingsPage : UserControl
     {
         if (_loading) return;
         S.AiCleanup.BaseUrl = AiUrl.Text.Trim(); S.AiCleanup.Model = AiModel.Text.Trim();
-        S.AiCleanup.ApiKeyProtected = SecretStore.Protect(AiKey.Password);
+        if (!(_keyUnreadable && AiKey.Password.Length == 0)) { S.AiCleanup.ApiKeyProtected = SecretStore.Protect(AiKey.Password); _keyUnreadable = false; }
         S.AiCleanup.Prompt = string.IsNullOrWhiteSpace(AiPrompt.Text) ? AiCleanupSettings.DefaultPrompt : AiPrompt.Text;
         _host.SaveSettings();
     }
