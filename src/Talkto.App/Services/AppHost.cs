@@ -39,6 +39,7 @@ internal sealed class AppHost : IDisposable
         Controller = new DictationController(Hook, Audio, Engine, new Paster(Tray.Handle), Store, () => Settings);
         Controller.StateChanged += (s, m) => _ui.TryEnqueue(() => Pill.SetState(s, m));
         Controller.Level += Pill.PushLevel;
+        Pill.RestingState = () => Controller.Paused ? PillState.Paused : PillState.Idle;
 
         Tray.OpenRequested += () => ShowMain(MainPage.History);
         Tray.SettingsRequested += () => ShowMain(MainPage.Settings);
@@ -59,7 +60,7 @@ internal sealed class AppHost : IDisposable
     public void SaveSettings()
     {
         try { SettingsStore.Save(Paths.SettingsFile, Settings); }
-        catch (IOException e) { Log.Info("settings: could not save: " + e.Message); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Info("settings: could not save: " + e.Message); }
     }
 
     /// <summary>Applies a new hotkey immediately; returns false if the text is not a valid shortcut.</summary>

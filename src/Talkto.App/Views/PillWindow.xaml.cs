@@ -35,6 +35,10 @@ internal sealed partial class PillWindow : Window
     private int _tick;
     private FrameworkElement[] _views = [];
     private PillState _state = PillState.Idle;
+    private string _hotkeyText = "";
+
+    /// <summary>Where the pill settles after a message: Idle, or Paused if dictation is paused.</summary>
+    public Func<PillState>? RestingState { get; set; }
     private bool _dragging; private PointInt32 _dragWindow; private Windows.Graphics.PointInt32 _dragCursor; private bool _moved;
     private readonly HWND _hwnd;
 
@@ -45,7 +49,7 @@ internal sealed partial class PillWindow : Window
     {
         InitializeComponent();
         SystemBackdrop = new AlwaysActiveMicaBackdrop();
-        IdleText.Text = hotkeyText;
+        _hotkeyText = IdleText.Text = hotkeyText;
 
         _hwnd = new HWND(WindowNative.GetWindowHandle(this));
         ConfigureWindow(x, y);
@@ -97,7 +101,7 @@ internal sealed partial class PillWindow : Window
     /// <summary>Shows the pill without activating it.</summary>
     public void ShowPill() => AppWindow.Show(false);
 
-    public void SetHotkeyText(string text) => IdleText.Text = text;
+    public void SetHotkeyText(string text) { _hotkeyText = text; if (_state == PillState.Idle) IdleText.Text = text; }
 
     public void SetState(PillState state, string? message)
     {
@@ -112,7 +116,7 @@ internal sealed partial class PillWindow : Window
 
         switch (state)
         {
-            case PillState.Idle: IdleIcon.Glyph = ""; IdleText.Opacity = 1; break;
+            case PillState.Idle: IdleIcon.Glyph = ""; IdleText.Text = _hotkeyText; break;
             case PillState.Paused: IdleIcon.Glyph = ""; IdleText.Text = "Paused"; break;
             case PillState.Done:
                 OkIcon.Visibility = Visibility.Visible; ErrIcon.Visibility = Visibility.Collapsed;
@@ -156,7 +160,7 @@ internal sealed partial class PillWindow : Window
         var timer = DispatcherQueue.GetForCurrentThread().CreateTimer();
         timer.Interval = after; timer.IsRepeating = false;
         var shownState = _state;
-        timer.Tick += (_, _) => { if (_state == shownState) SetState(PillState.Idle, null); };
+        timer.Tick += (_, _) => { if (_state == shownState) SetState(RestingState?.Invoke() ?? PillState.Idle, null); };
         timer.Start();
     }
 
