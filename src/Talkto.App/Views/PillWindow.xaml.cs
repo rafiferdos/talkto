@@ -19,7 +19,8 @@ namespace Talkto.App.Views;
 /// </summary>
 internal sealed partial class PillWindow : Window
 {
-    private const int WidthDip = 220, HeightDip = 44;
+    // The window is a fixed transparent canvas; the capsule floats in its bottom centre and morphs inside it.
+    private const int WidthDip = 380, HeightDip = 88, CapsuleBottomDip = 12, CapsuleHeightDip = 40, CapsuleWidthDip = 232;
     private const int BarCount = 7;
     private static readonly TimeSpan Fade = TimeSpan.FromMilliseconds(160);
 
@@ -46,7 +47,7 @@ internal sealed partial class PillWindow : Window
     public PillWindow(int? x, int? y, string hotkeyText)
     {
         InitializeComponent();
-        SystemBackdrop = new AlwaysActiveMicaBackdrop();
+        SystemBackdrop = new TransparentBackdrop();
         _hotkeyText = IdleText.Text = hotkeyText;
 
         _hwnd = new HWND(WindowNative.GetWindowHandle(this));
@@ -82,22 +83,48 @@ internal sealed partial class PillWindow : Window
         var ex = PInvoke.GetWindowLongPtr(_hwnd, (Windows.Win32.UI.WindowsAndMessaging.WINDOW_LONG_PTR_INDEX)GWL_EXSTYLE);
         PInvoke.SetWindowLongPtr(_hwnd, (Windows.Win32.UI.WindowsAndMessaging.WINDOW_LONG_PTR_INDEX)GWL_EXSTYLE, ex | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
 
-        int corner = 2; // DWMWCP_ROUND
-        PInvoke.DwmSetWindowAttribute(_hwnd, (Windows.Win32.Graphics.Dwm.DWMWINDOWATTRIBUTE)33, &corner, sizeof(int));
+        // The window is an invisible canvas: no DWM rounding, border or non-client shadow of its own.
+        int noRound = 1, noBorder = unchecked((int)0xFFFFFFFE), ncOff = 1;  // DWMWCP_DONOTROUND, DWMWA_COLOR_NONE, DWMNCRP_DISABLED
+        PInvoke.DwmSetWindowAttribute(_hwnd, (Windows.Win32.Graphics.Dwm.DWMWINDOWATTRIBUTE)33, &noRound, sizeof(int));
+        PInvoke.DwmSetWindowAttribute(_hwnd, (Windows.Win32.Graphics.Dwm.DWMWINDOWATTRIBUTE)34, &noBorder, sizeof(int));
+        PInvoke.DwmSetWindowAttribute(_hwnd, (Windows.Win32.Graphics.Dwm.DWMWINDOWATTRIBUTE)2, &ncOff, sizeof(int));
+        // The transparent backdrop alone still renders black: an empty blur-behind region is what switches DWM to per-pixel alpha.
+        var blur = new Windows.Win32.Graphics.Dwm.DWM_BLURBEHIND { dwFlags = 0x1 | 0x2, fEnable = true, hRgnBlur = PInvoke.CreateRectRgn(0, 0, -1, -1) };
+        PInvoke.DwmEnableBlurBehindWindow(_hwnd, in blur);
 
         double scale = PInvoke.GetDpiForWindow(_hwnd) / 96.0;
         int w = (int)(WidthDip * scale), h = (int)(HeightDip * scale);
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         int px = x ?? area.X + (area.Width - w) / 2;
-        int py = y ?? area.Y + area.Height - h - (int)(56 * scale);
+        int py = y ?? area.Y + area.Height - h - (int)(44 * scale);
         // A remembered position from a monitor that is no longer connected must not strand the pill off-screen.
         if (x != null && DisplayArea.GetFromPoint(new PointInt32(px + w / 2, py + h / 2), DisplayAreaFallback.None) is null)
-        { px = area.X + (area.Width - w) / 2; py = area.Y + area.Height - h - (int)(56 * scale); }
+        { px = area.X + (area.Width - w) / 2; py = area.Y + area.Height - h - (int)(44 * scale); }
         AppWindow.MoveAndResize(new RectInt32(px, py, w, h));
+        ClipToCapsule(CapsuleWidthDip);
     }
 
-    /// <summary>Shows the pill without activating it.</summary>
-    public void ShowPill() => AppWindow.Show(false);
+    /// <summary>
+    /// Makes everything outside the capsule click-through by clipping the window to a rectangle around it.
+    /// (The capsule's own corners are painted by XAML; the 4 px margin keeps its anti-aliased edge.)
+    /// </summary>
+    private void ClipToCapsule(double widthDip)
+    {
+        double scale = PInvoke.GetDpiForWindow(_hwnd) / 96.0;
+        int w = (int)(WidthDip * scale), h = (int)(HeightDip * scale), m = (int)(4 * scale);
+        int cw = (int)(widthDip * scale), ch = (int)(CapsuleHeightDip * scale);
+        int left = (w - cw) / 2 - m, right = (w + cw) / 2 + m;
+        int bottom = h - (int)(CapsuleBottomDip * scale) + m, top = bottom - ch - 2 * m;
+        PInvoke.SetWindowRgn(_hwnd, PInvoke.CreateRectRgn(Math.Max(0, left), Math.Max(0, top), Math.Min(w, right), Math.Min(h, bottom)), true);
+    }
+
+    /// <summary>Shows the pill without activating it, above everything including full-screen windows.</summary>
+    public void ShowPill()
+    {
+        AppWindow.Show(false);
+        // HWND_TOPMOST = -1; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW
+        PInvoke.SetWindowPos(_hwnd, new HWND(-1), 0, 0, 0, 0, (Windows.Win32.UI.WindowsAndMessaging.SET_WINDOW_POS_FLAGS)(0x0001 | 0x0002 | 0x0010 | 0x0040));
+    }
 
     public void SetHotkeyText(string text) { _hotkeyText = text; if (_state == PillState.Idle) IdleText.Text = text; }
 

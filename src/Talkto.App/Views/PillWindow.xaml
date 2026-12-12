@@ -5,9 +5,12 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="talkto">
 
-    <Grid x:Name="Root" Background="Transparent"
+    <Grid x:Name="Root" Background="Transparent" RequestedTheme="Dark"
           PointerPressed="Root_PointerPressed" PointerMoved="Root_PointerMoved"
           PointerReleased="Root_PointerReleased" PointerCanceled="Root_PointerReleased">
+      <Border x:Name="Capsule" Width="232" Height="40" CornerRadius="20" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+              Margin="0,0,0,12" Background="#FF14161C" BorderBrush="#33FFFFFF" BorderThickness="1">
+      <Grid>
 
         <!-- Idle / paused -->
         <StackPanel x:Name="IdleView" Orientation="Horizontal" Spacing="8"
@@ -51,5 +54,7 @@
             <TextBlock x:Name="MsgText" FontSize="12" MaxLines="1" TextTrimming="CharacterEllipsis" MaxWidth="170"
                        Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
         </StackPanel>
+      </Grid>
+      </Border>
     </Grid>
 </Window>

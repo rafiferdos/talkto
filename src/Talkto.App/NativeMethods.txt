@@ -50,3 +50,12 @@ GetSystemMetrics
 WNDCLASSEXW
 NOTIFYICONDATAW
 MessageBox
+SetWindowPos
+SetWindowRgn
+CreateRectRgn
+MonitorFromWindow
+GetDpiForMonitor
+GetMonitorInfo
+GetForegroundWindow
+DwmEnableBlurBehindWindow
+DWM_BLURBEHIND
