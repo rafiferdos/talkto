@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Talkto.Core/Talkto.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Talkto.Core.Tests/Talkto.Core.Tests.csproj" />
+  </Folder>
+</Solution>
