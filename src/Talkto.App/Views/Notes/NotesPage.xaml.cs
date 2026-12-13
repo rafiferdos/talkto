@@ -43,6 +43,8 @@ internal sealed partial class NotesPage : UserControl
     private DateTime _listenStart;
     private List<NoteVm> _vms = [];
     private Action? _undo;
+    private readonly HashSet<long> _seen = [];
+    private bool _loadedOnce;
 
     private bool Dark => ActualTheme == ElementTheme.Dark;
     private AppSettings S => _host.Settings;
@@ -180,6 +182,13 @@ internal sealed partial class NotesPage : UserControl
 
         bool dark = Dark;
         _vms = notes.Select(n => new NoteVm(n, dark) { IsSelected = _selected.Contains(n.Id) }).ToList();
+        for (int i = 0; i < _vms.Count; i++)
+        {
+            _vms[i].Index = i;
+            _vms[i].Entrance = !_loadedOnce ? NoteVm.Arrival.Stagger : _seen.Contains(_vms[i].Id) ? NoteVm.Arrival.None : NoteVm.Arrival.Pop;
+            _seen.Add(_vms[i].Id);
+        }
+        _loadedOnce = true;
         _selected.IntersectWith(_vms.Select(v => v.Id));
 
         var pinned = _view == NoteView.Notes ? _vms.Where(v => v.Pinned).ToList() : [];
@@ -238,7 +247,7 @@ internal sealed partial class NotesPage : UserControl
     private void ShowEditor(Action open)
     {
         EditorOverlay.Visibility = Visibility.Visible;
-        try { open(); }
+        try { open(); Editor.UpdateLayout(); Motion.Pop(Editor); Motion.RiseIn(EditorOverlay, 0, 0, 150); }
         catch (Exception e)
         {
             Log.Info("notes: could not open the editor: " + e);
@@ -292,8 +301,18 @@ internal sealed partial class NotesPage : UserControl
         }
     }
 
-    private void Card_PointerEntered(object sender, RoutedEventArgs e) => SetToolbarVisible(sender, true);
-    private void Card_PointerExited(object sender, RoutedEventArgs e) => SetToolbarVisible(sender, false);
+    private void Card_PointerEntered(object sender, RoutedEventArgs e) { SetToolbarVisible(sender, true); if (sender is UIElement el) Motion.Lift(el, true); }
+    private void Card_PointerExited(object sender, RoutedEventArgs e) { SetToolbarVisible(sender, false); if (sender is UIElement el) Motion.Lift(el, false); }
+
+    private void Card_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement el || Vm(sender) is not { } vm) return;
+        if (vm.Entrance == NoteVm.Arrival.Stagger) Motion.RiseIn(el, Math.Min(vm.Index, 14) * 28);
+        else if (vm.Entrance == NoteVm.Arrival.Pop) Motion.Pop(el);
+        vm.Entrance = NoteVm.Arrival.None;
+        // only after the first arrangement, or every card would fly in from the corner
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Motion.GlideWhenMoved(el));
+    }
 
     private void Card_Tapped(object sender, TappedRoutedEventArgs e)
     {
@@ -453,7 +472,9 @@ internal sealed partial class NotesPage : UserControl
         _undo = undo;
         SnackText.Text = text;
         SnackUndo.Visibility = undo != null ? Visibility.Visible : Visibility.Collapsed;
+        bool was = Snack.Visibility == Visibility.Visible;
         Snack.Visibility = Visibility.Visible;
+        if (!was) Motion.RiseIn(Snack, 0, 14, 200);
         _snackTimer.Stop(); _snackTimer.Start();
     }
 

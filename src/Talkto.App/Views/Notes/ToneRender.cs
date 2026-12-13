@@ -63,7 +63,7 @@ internal static class ToneRender
     private static void AddText(Paragraph para, ToneToken tok)
     {
         var weight = tok.Emphasis switch { 1 => FontWeights.SemiBold, 2 => FontWeights.Bold, >= 3 => FontWeights.ExtraBold, _ => FontWeights.Normal };
-        var tone = tok.Emotion ?? tok.Delivery;
+        var tone = tok.Emotion ?? (tok.Delivery == "Calm" ? null : tok.Delivery);   // calm is the neutral voice: tinting every word of it would be noise
         if (tone == null)
         {
             para.Inlines.Add(new Run { Text = tok.Text, FontWeight = weight });

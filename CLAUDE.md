@@ -1,21 +1,32 @@
 # talkto
 
-Native Windows 11 hold-to-talk dictation app (Wispr Flow alternative). Hold a hotkey, speak, release: the text is pasted into the focused app. Fully local speech-to-text. English only in V1.
+Native Windows 11 voice-first note taker and hold-to-talk dictation app (Wispr Flow / Google Keep style). Hold a hotkey, speak, release: the text is pasted into the focused app; or record in the app and get a note. Fully local speech-to-text. English by default.
 
 Plan: docs/plans/2026-12-12-talkto-v1.md
 
 ## Stack (fixed)
-C# / .NET 10, WinUI 3 + Windows App SDK 2.7 (unpackaged, self-contained, Native AOT if it works), CommunityToolkit.Mvvm, Microsoft.Data.Sqlite, NAudio.Wasapi 3.3.0 (pin; ignore the odd 22.0.0 listing), CsWin32 for Win32 interop. Speech engine: KittenML multimodal.cpp as a local HTTP server on 127.0.0.1, model Kitten-ASR Small Enhanced int4 (Medium is for comparison only).
+C# / .NET 10, WinUI 3 + Windows App SDK 2.7 (unpackaged, self-contained, Native AOT if it works), CommunityToolkit.Mvvm, Microsoft.Data.Sqlite, NAudio.Wasapi 3.3.0 (pin; ignore the odd 22.0.0 listing), CsWin32 for Win32 interop. Speech engine: KittenML multimodal.cpp as a local HTTP server on 127.0.0.1. The app ships NO model weights: the Models page downloads them (`multimodal pull`). GPU orb: ComputeSharp.WinUI (pixel shader in C#, compiled at build time).
 
 ## Rules
 - Never use or suggest WSL or Ubuntu.
 - AOT-safe code only: `x:Bind` (no reflection `{Binding}`), partial classes, System.Text.Json source generation, no runtime reflection.
+- Notes data: tables in the same SQLite file as the history (schema 2, `NoteStore`); the first upgrade copies `talkto.db` to `talkto.db.v1.bak`. A note owns its files (images under `images/`, voice audio under `audio/notes/`); only files inside the data folder are ever deleted (`AppHost.DeleteFiles`).
+- Test runs must use `TALKTO_DATA=<scratch folder>` so they never touch the user's notes or history, plus `TALKTO_TEST_AUDIO=<wav>` for the microphone.
 - Look up current API docs (Context7, learn.microsoft.com) before writing code that uses WinUI, Windows App SDK, CsWin32 or NAudio.
 - The pill window must never take focus (`WS_EX_NOACTIVATE`), or the paste lands in it.
 - Tests that inject keys or paste may only target a window this repo's scripts create themselves (`scripts/e2e-sink.ps1`, titled `talkto-test-sink`), found by title AND process id, with the foreground verified before any key is sent. Never find a target by class name (e.g. Notepad): the user's own windows hold unsaved work.
 - Keep the keyboard hook callback trivial; do real work off the hook thread.
 - Report real measured numbers in REPORT.md, never estimates.
 - If the engine cannot run on Windows, stop and ask before switching to kitten-asr-go.
+
+## Notes, voice and orb (added 2026-12-13)
+- `Views/Notes/`: `NotesPage` (grid, search, selection, undo bar, record dock), `NoteEditor` (one sheet for new and existing notes, autosave, images, voice transcript), `MasonryPanel` (maths in Core `Masonry`, tested), `NoteVm`, `NoteMenus`, `ToneRender` (annotated transcript drawing, also used by History), `Motion` (the few compositor animations, off with reduced motion).
+- Brushes for cards are created in code (`Hex.Brush`) because casting `Application.Resources` values throws under AOT; `x:Bind` view models implement INotifyPropertyChanged by hand.
+- Dictation targets: `DictationController` takes a `DictationTarget` (Paste, NewNote, EditorAppend); `Deliver` offers finished text to the app first (a voice note, or the open editor); hotkey dictation while talkto's Notes page is in front (and no text box has focus) becomes a voice note.
+- Hands-free: `HotkeyStateMachine` (Core, clock injected, tested): tap then press again within 450 ms latches; other keys are ignored while latched; no Esc discard.
+- The orb (`Views/Orb`): `OrbShader` is a ComputeSharp pixel shader; `OrbView` renders through `ComputeShaderPanel` with a blocking `FpsLimiter` (30 fps at rest, 60 while speaking, 0 when the window is in the background). Motion maths is Core `OrbDynamics` (tested). If the GPU path fails a still fallback is shown. `--orb-bench` opens a test bench.
+- Models: `ModelCatalog` (Core) lists the 8 speech models; `ModelManager` runs the engine CLI (`list --json`, `pull`, `rm`); `pull` prints no progress when redirected, so progress is the growth of the model cache folder.
+- Engine runners: `scripts/engine-runner.ps1 -Runner whisper|gguf-asr` builds extra runners into `engine/build-engine/bin/Release/<runner>/`; add the runner name to `ModelCatalog.SupportedRunners` only after a model really transcribes with it.
 
 ## Layout
 - `src/Talkto.Core` pure logic (storage, word list, tag parser, export, hotkey state machine). `src/Talkto.App` WinUI app. `tests/Talkto.Core.Tests` xunit.

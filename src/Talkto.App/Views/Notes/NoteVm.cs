@@ -37,6 +37,11 @@ internal sealed class NoteVm : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     private void Changed(params string[] names) { foreach (var n in names) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(n)); }
 
+    /// <summary>How the card arrives: the first load staggers in, a card added later pops in, the rest are simply there.</summary>
+    public enum Arrival { None, Stagger, Pop }
+    public Arrival Entrance { get; set; }
+    public int Index { get; set; }
+
     public Note Note { get; }
     public long Id => Note.Id;
 

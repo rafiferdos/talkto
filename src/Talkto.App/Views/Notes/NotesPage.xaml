@@ -19,7 +19,7 @@
 
             <!-- One note card. Brushes come from the view model (never cast from resources: Native AOT throws). -->
             <DataTemplate x:Key="CardTemplate" x:DataType="local:NoteVm">
-                <Border x:Name="CardRoot" Tag="{x:Bind}" CornerRadius="8" Margin="0"
+                <Border x:Name="CardRoot" Tag="{x:Bind}" CornerRadius="8" Margin="0" Loaded="Card_Loaded"
                         Background="{x:Bind CardBrush, Mode=OneWay}" BorderBrush="{x:Bind BorderBrush, Mode=OneWay}"
                         BorderThickness="{x:Bind SelectionBorder, Mode=OneWay}"
                         IsTabStop="True" UseSystemFocusVisuals="True"
