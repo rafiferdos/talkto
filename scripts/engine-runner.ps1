@@ -37,5 +37,9 @@ $out = Join-Path $repo "engine\build-engine\bin\Release\$Runner"
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item (Join-Path $vars.build 'bin\Release\*') $out -Recurse -Force
 if (Test-Path "$($vars.sdk)\bin") { Copy-Item "$($vars.sdk)\bin\*.dll" $out -Force }
+# A runner in a subfolder reads lanes.json from <its folder>\..\share\multimodal, which is <bin>\Release\share\multimodal.
+$lanes = Join-Path $repo 'engine\build-engine\bin\Release\share\multimodal'
+New-Item -ItemType Directory -Force $lanes | Out-Null
+Copy-Item (Join-Path $root 'config\lanes.json') $lanes -Force
 Write-Host "`nInstalled the $Runner runner to $out" -ForegroundColor Green
 Get-ChildItem $out | Select-Object Name, Length

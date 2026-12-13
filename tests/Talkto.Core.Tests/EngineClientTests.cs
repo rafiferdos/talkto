@@ -107,7 +107,7 @@ public class EngineClientTests
         var h = new FakeHandler((_, _) => Json("""{"text":"hi"}"""));
         var c = new EngineClient(new HttpClient(h), "http://x");
         await c.TranscribeAsync(new byte[] { 1 }, "whisper-turbo", 75.0, CancellationToken.None, language: "auto");
-        Assert.Contains("whisper-turbo:f16", h.LastBody);
+        Assert.Contains("whisper-turbo:q4_k", h.LastBody);
         Assert.DoesNotContain("max_chunk_sec", h.LastBody);
         Assert.DoesNotContain("name=language", h.LastBody);
     }
@@ -127,10 +127,10 @@ public class ModelCatalogTests
         => Assert.Equal([EngineModels.Small, EngineModels.Medium], ModelCatalog.All.Where(m => m.Tones).Select(m => m.Id));
 
     [Fact]
-    public void Kitten_models_work_today_and_the_rest_say_why_not()
+    public void Models_whose_runner_is_built_work_and_the_rest_say_why_not()
     {
-        foreach (var m in ModelCatalog.All.Where(m => m.Runner == "kitten-asr")) Assert.Null(ModelCatalog.UnavailableReason(m));
-        foreach (var m in ModelCatalog.All.Where(m => m.Runner != "kitten-asr")) Assert.False(string.IsNullOrWhiteSpace(ModelCatalog.UnavailableReason(m)));
+        foreach (var m in ModelCatalog.All.Where(m => m.Runner is "kitten-asr" or "whisper")) Assert.Null(ModelCatalog.UnavailableReason(m));
+        foreach (var m in ModelCatalog.All.Where(m => m.Runner is not ("kitten-asr" or "whisper"))) Assert.False(string.IsNullOrWhiteSpace(ModelCatalog.UnavailableReason(m)));
     }
 
     [Fact]

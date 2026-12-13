@@ -1,9 +1,9 @@
 # Builds a Native AOT Release of talkto and installs it for the current user (no admin needed).
 #   app    -> %LOCALAPPDATA%\Programs\talkto\talkto.exe
 #   engine -> %LOCALAPPDATA%\Programs\talkto\engine\   (copied from engine\build-engine; run scripts\engine-setup.ps1 first)
-#   Start menu shortcut "talkto"; the Small model is downloaded if it is not there yet.
-# Usage: pwsh scripts\install.ps1 [-Launch] [-SkipPublish]
-param([switch]$Launch, [switch]$SkipPublish)
+#   Start menu shortcut "talkto". No model is bundled or downloaded: use the app's Models page (or -WithModel for Kitten Small).
+# Usage: pwsh scripts\install.ps1 [-Launch] [-SkipPublish] [-WithModel]
+param([switch]$Launch, [switch]$SkipPublish, [switch]$WithModel)
 $ErrorActionPreference = 'Stop'
 
 $repo    = Split-Path $PSScriptRoot -Parent
@@ -29,7 +29,7 @@ Start-Sleep -Milliseconds 500
 New-Item -ItemType Directory -Force $dest | Out-Null
 Copy-Item "$publish\*" $dest -Recurse -Force
 New-Item -ItemType Directory -Force "$dest\engine\bin\Release", "$dest\engine\bin\share\multimodal" | Out-Null
-Copy-Item "$engSrc\Release\*" "$dest\engine\bin\Release" -Force
+Copy-Item "$engSrc\Release\*" "$dest\engine\bin\Release" -Recurse -Force   # also the extra runners (subfolders) and their lanes.json
 Copy-Item "$engSrc\share\multimodal\lanes.json" "$dest\engine\bin\share\multimodal" -Force
 
 # Start menu shortcut
@@ -38,11 +38,12 @@ $sh = New-Object -ComObject WScript.Shell
 $s = $sh.CreateShortcut($lnk); $s.TargetPath = "$dest\talkto.exe"; $s.WorkingDirectory = $dest
 $s.IconLocation = "$dest\Assets\AppIcon.ico"; $s.Description = 'Hold-to-talk dictation'; $s.Save()
 
-# Model (about 600 MB, once). The engine keeps it in its own cache under %LOCALAPPDATA%\multimodal.
-$env:MULTIMODAL_RUNNER_DIR = "$dest\engine\bin\Release"
-& "$dest\engine\bin\Release\multimodal.exe" pull kitten-asr-small-enhanced:int4
-if ($LASTEXITCODE -ne 0) { Write-Warning 'Model download failed; talkto will show an error on first use. Re-run this script when online.' }
-
+# The app ships without any speech model: it downloads them from its Models page. -WithModel fetches Kitten Small now (about 600 MB, into %LOCALAPPDATA%\multimodal).
+if ($WithModel) {
+    $env:MULTIMODAL_RUNNER_DIR = "$dest\engine\bin\Release"
+    & "$dest\engine\bin\Release\multimodal.exe" pull kitten-asr-small-enhanced:int4
+    if ($LASTEXITCODE -ne 0) { Write-Warning 'Model download failed. Get one from the Models page in the app.' }
+}
 "Installed to $dest"
 "Start menu: $lnk"
 if ($Launch) { Start-Process "$dest\talkto.exe" }

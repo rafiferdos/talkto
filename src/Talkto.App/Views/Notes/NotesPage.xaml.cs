@@ -78,7 +78,12 @@ internal sealed partial class NotesPage : UserControl
         ctrlF.Invoked += (_, e) => { e.Handled = true; SearchBox.Focus(FocusState.Programmatic); };
         Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;   // no "Ctrl+N" tooltip popping up over the cards
         Root.KeyboardAccelerators.Add(ctrlN); Root.KeyboardAccelerators.Add(ctrlShiftN); Root.KeyboardAccelerators.Add(ctrlF);
-        Root.KeyDown += (_, e) => { if (e.Key == VirtualKey.Escape && _selected.Count > 0 && !Editor.IsOpen) { e.Handled = true; ClearSelection(); } };
+        Root.KeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.Escape) return;
+            if (Editor.IsOpen) { e.Handled = true; Editor.Close(); }          // also when focus is still on the card you opened it from
+            else if (_selected.Count > 0) { e.Handled = true; ClearSelection(); }
+        };
 
         Loaded += (_, _) =>
         {
