@@ -10,6 +10,12 @@ using Talkto.Core.Text;
 
 namespace Talkto.App.Services;
 
+/// <summary>Where a finished dictation goes: pasted into the focused app (the default), or into talkto's own notes.</summary>
+internal enum DictationTarget { Paste, NewNote, EditorAppend }
+
+/// <summary>What a finished dictation is, for the notes side.</summary>
+internal sealed record DictationResult(string Text, string EnrichText, string? Tone, string? AudioPath, int DurationMs, long HistoryId);
+
 internal enum PillState { Idle, Listening, HandsFree, Transcribing, Done, Error, NoModel, Paused }
 
 /// <summary>
@@ -47,6 +53,24 @@ internal sealed class DictationController : IDisposable
     public event Action? HistoryChanged;
 
     public volatile bool Paused;
+
+    /// <summary>Where the recording that is running (or ran last) will go. Hotkey recordings are always <see cref="DictationTarget.Paste"/>.</summary>
+    public volatile DictationTarget CurrentTarget;
+    private volatile DictationTarget _nextTarget;
+
+    /// <summary>
+    /// Offers the finished text to the app itself before pasting. Return true if it was taken (saved as a note); false to paste as usual.
+    /// Called on a background thread; the host marshals to the UI.
+    /// </summary>
+    public Func<DictationTarget, DictationResult, Task<bool>>? Deliver { get; set; }
+
+    /// <summary>Raised after the engine returned text, with the dominant tone it sensed (null if none). Any thread.</summary>
+    public event Action<string?>? Transcribed;
+
+    /// <summary>The record button in the app: same pipeline as the hotkey, but the text goes to a note.</summary>
+    public void StartManual(DictationTarget target) { _nextTarget = target; _events.Writer.TryWrite(HotkeyAction.Start); }
+    public void StopManual() => _events.Writer.TryWrite(HotkeyAction.Stop);
+    public bool IsListening => _listening;
 
     public DictationController(HotkeyHook hook, AudioCapture audio, EngineHost engine, ModelManager models, Paster paster, DictationStore store, Func<AppSettings> settings)
     {
@@ -95,12 +119,14 @@ internal sealed class DictationController : IDisposable
 
     private void OnStart(bool handsFree)
     {
+        var target = _nextTarget; _nextTarget = DictationTarget.Paste;   // a manual start names its target once; the hotkey is always Paste
         if (Paused || _hook.Recording || _listening) { if (handsFree) _hook.EndHandsFree(); return; }
         if (!ModelReady())
         {   // fail before recording: speaking for ten seconds and then being told there is no model would be worse
             if (handsFree) _hook.EndHandsFree();
             return;
         }
+        CurrentTarget = target;
         _listening = true;
         _micNote = null;
         _recordStartUtc = DateTime.UtcNow;
@@ -148,7 +174,8 @@ internal sealed class DictationController : IDisposable
         var silent = AudioLevel.Peak(pcm) < SilencePeak;
         Emit(PillState.Transcribing, null);
         var gen = _generation;
-        _ = Task.Run(() => ProcessAsync(wav, silent, ms, _recordStartUtc, stopped, gen, note));
+        var target = CurrentTarget;
+        _ = Task.Run(() => ProcessAsync(wav, silent, ms, _recordStartUtc, stopped, gen, note, target));
     }
 
     private async Task WarmUpAsync()
@@ -163,12 +190,12 @@ internal sealed class DictationController : IDisposable
         catch (Exception e) when (e is not OperationCanceledException) { Log.Info("dictation: warm-up failed: " + e.Message); }
     }
 
-    private async Task ProcessAsync(byte[] wav, bool silent, int durationMs, DateTime startedUtc, Stopwatch sinceStop, int generation, string? micNote)
+    private async Task ProcessAsync(byte[] wav, bool silent, int durationMs, DateTime startedUtc, Stopwatch sinceStop, int generation, string? micNote, DictationTarget target)
     {
         try
         {
             await _pipeline.WaitAsync(_cts.Token).ConfigureAwait(false);
-            try { await RunPipelineAsync(wav, silent, durationMs, startedUtc, sinceStop, generation, micNote).ConfigureAwait(false); }
+            try { await RunPipelineAsync(wav, silent, durationMs, startedUtc, sinceStop, generation, micNote, target).ConfigureAwait(false); }
             finally { _pipeline.Release(); }
         }
         catch (OperationCanceledException) { }
@@ -179,7 +206,7 @@ internal sealed class DictationController : IDisposable
         }
     }
 
-    private async Task RunPipelineAsync(byte[] wav, bool silent, int durationMs, DateTime startedUtc, Stopwatch sinceStop, int generation, string? micNote)
+    private async Task RunPipelineAsync(byte[] wav, bool silent, int durationMs, DateTime startedUtc, Stopwatch sinceStop, int generation, string? micNote, DictationTarget target)
     {
         var settings = _settings();
         if (silent)
@@ -234,7 +261,25 @@ internal sealed class DictationController : IDisposable
         }
 
         // Saved before pasting: if the paste fails the text is still in the history.
-        var id = Save(startedUtc, durationMs, result.EnrichText, finalText, result.Tags, model, await audioTask.ConfigureAwait(false), (int)sinceStop.ElapsedMilliseconds, "ok", null);
+        var audioPath = await audioTask.ConfigureAwait(false);
+        var id = Save(startedUtc, durationMs, result.EnrichText, finalText, result.Tags, model, audioPath, (int)sinceStop.ElapsedMilliseconds, "ok", null);
+
+        var tone = AnnotatedTranscript.Parse(result.EnrichText).DominantTone;
+        Transcribed?.Invoke(tone);
+
+        // The app's own notes get first refusal: a voice note, or text for the editor that is open.
+        if (Deliver is { } deliver)
+        {
+            bool taken;
+            try { taken = await deliver(target, new DictationResult(finalText, result.EnrichText, tone, audioPath, durationMs, id)).ConfigureAwait(false); }
+            catch (Exception e) when (e is not OperationCanceledException) { Log.Info("dictation: could not hand the text to the notes, pasting instead: " + e.Message); taken = false; }
+            if (taken)
+            {
+                Emit(PillState.Done, "Saved as a note", generation);
+                Log.Info($"dictation: #{id} audio {durationMs} ms | engine {engineMs} ms | ai {aiMs} ms | to notes {sinceStop.ElapsedMilliseconds} ms after release");
+                return;
+            }
+        }
 
         // Never paste while the user is holding the hotkey for the next recording (it would arrive as Win+Ctrl+V).
         while (_listening) await Task.Delay(50, _cts.Token).ConfigureAwait(false);

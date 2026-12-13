@@ -3,7 +3,8 @@
     x:Class="Talkto.App.Views.Notes.NotesPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:Talkto.App.Views.Notes">
+    xmlns:local="using:Talkto.App.Views.Notes"
+    xmlns:orb="using:Talkto.App.Views.Orb">
 
     <Grid x:Name="Root" Background="{ThemeResource NotesCanvasBrush}">
         <Grid.Resources>
@@ -117,13 +118,21 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <Border CornerRadius="8" Background="{ThemeResource NotesSearchBrush}" MaxWidth="720" HorizontalAlignment="Stretch" Height="48">
                     <Grid ColumnSpacing="4" Padding="14,0,6,0">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                         <FontIcon Glyph="&#xE721;" FontSize="16" Foreground="{ThemeResource NotesSecondaryBrush}" VerticalAlignment="Center" />
                         <TextBox x:Name="SearchBox" Grid.Column="1" PlaceholderText="Search notes" BorderThickness="0" Background="Transparent" VerticalAlignment="Center"
-                                 AutomationProperties.Name="Search notes" TextChanged="Search_TextChanged" Padding="8,0,0,0" MinHeight="0" />
-                        <Button x:Name="ClearSearch" Grid.Column="2" Style="{StaticResource CardToolButton}" Click="ClearSearch_Click" Visibility="Collapsed" AutomationProperties.Name="Clear search">
-                            <FontIcon Glyph="&#xE711;" FontSize="12" />
-                        </Button>
+                                 AutomationProperties.Name="Search notes" TextChanged="Search_TextChanged" Padding="8,0,0,0" MinHeight="0">
+                            <TextBox.Resources>
+                                <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                                <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                                <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                            </TextBox.Resources>
+                        </TextBox>
                     </Grid>
                 </Border>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
@@ -151,6 +160,33 @@
 
         <ScrollViewer x:Name="Scroll" Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel Padding="24,0,24,48" Spacing="14">
+                <!-- The voice dock: the glass orb and the record button. Ink in both themes, like the capsule. -->
+                <Border x:Name="Dock" MaxWidth="600" Height="112" CornerRadius="14" Background="#FF14161C" BorderBrush="#33FFFFFF" BorderThickness="1" Margin="0,4,0,0">
+                    <Grid ColumnSpacing="4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <orb:OrbView x:Name="Orb" Width="112" Height="112" OrbSize="112" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2" Margin="8,0,8,0">
+                            <TextBlock x:Name="DockTitle" FontSize="16" FontWeight="SemiBold" Foreground="#F2FFFFFF" />
+                            <TextBlock x:Name="DockHint" FontSize="12" Foreground="#B3FFFFFF" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button x:Name="RecordBtn" Grid.Column="2" Width="56" Height="56" CornerRadius="28" Padding="0" Margin="0,0,24,0" Click="Record_Click"
+                                Background="#FFFF6B5E" BorderThickness="0" AutomationProperties.Name="Record a voice note" ToolTipService.ToolTip="Record a voice note">
+                            <Button.Resources>
+                                <SolidColorBrush x:Key="ButtonBackground" Color="#FFFF6B5E" />
+                                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FFFF8478" />
+                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#FFE5584C" />
+                                <SolidColorBrush x:Key="ButtonForeground" Color="#FFFFFFFF" />
+                                <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFFFF" />
+                                <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFFFFFFF" />
+                                <SolidColorBrush x:Key="ButtonBorderBrush" Color="Transparent" />
+                                <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+                                <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+                            </Button.Resources>
+                            <FontIcon x:Name="RecordIcon" Glyph="&#xE720;" FontSize="22" />
+                        </Button>
+                    </Grid>
+                </Border>
+
                 <!-- "Take a note..." -->
                 <Border x:Name="Composer" MaxWidth="600" Height="48" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource NotesEdgeBrush}"
                         Background="{ThemeResource NotesCanvasBrush}" Margin="0,4,0,18" Tapped="Composer_Tapped" IsTabStop="True" UseSystemFocusVisuals="True"
@@ -161,7 +197,7 @@
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
                             <Button Style="{StaticResource CardToolButton}" Click="NewList_Click" AutomationProperties.Name="New list" ToolTipService.ToolTip="New list"><FontIcon Glyph="&#xE762;" FontSize="16" /></Button>
                             <Button Style="{StaticResource CardToolButton}" Click="NewImage_Click" AutomationProperties.Name="New note with image" ToolTipService.ToolTip="New note with image"><FontIcon Glyph="&#xEB9F;" FontSize="16" /></Button>
-                            <Button Style="{StaticResource CardToolButton}" Click="NewVoice_Click" Visibility="Collapsed" AutomationProperties.Name="New voice note" ToolTipService.ToolTip="New voice note"><FontIcon Glyph="&#xE720;" FontSize="16" /></Button>
+                            <Button Style="{StaticResource CardToolButton}" Click="NewVoice_Click" AutomationProperties.Name="New voice note" ToolTipService.ToolTip="New voice note"><FontIcon Glyph="&#xE720;" FontSize="16" /></Button>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -186,7 +222,7 @@
 
         <!-- The editor: a sheet over a scrim. -->
         <Grid x:Name="EditorOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="{ThemeResource NotesScrimBrush}" Tapped="Scrim_Tapped">
-            <local:NoteEditor x:Name="Editor" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="24" MaxWidth="600" Tapped="Editor_Tapped" />
+            <local:NoteEditor x:Name="Editor" Visibility="Collapsed" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="24" MaxWidth="600" Tapped="Editor_Tapped" />
         </Grid>
 
         <!-- Undo bar -->

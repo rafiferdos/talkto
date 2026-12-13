@@ -22,7 +22,7 @@
 
         <NavigationView x:Name="Nav" Grid.Row="1" IsBackButtonVisible="Collapsed" IsSettingsVisible="False"
                         PaneDisplayMode="Left" OpenPaneLength="200" IsPaneToggleButtonVisible="False"
-                        SelectionChanged="Nav_SelectionChanged">
+                        SelectionChanged="Nav_SelectionChanged" ItemInvoked="Nav_ItemInvoked">
             <NavigationView.MenuItems>
                 <NavigationViewItem Content="Notes" Tag="Notes">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE82F;" /></NavigationViewItem.Icon>

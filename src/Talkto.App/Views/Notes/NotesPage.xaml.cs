@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Media;
 using Talkto.App.Services;
 using Talkto.Core.Export;
 using Talkto.Core.Notes;
+using Talkto.Core.Orb;
 using Talkto.Core.Settings;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
@@ -36,7 +37,10 @@ internal sealed partial class NotesPage : UserControl
     private readonly NoteView _view;
     private readonly string? _label;
     private readonly HashSet<long> _selected = [];
-    private readonly DispatcherQueueTimer _debounce, _snackTimer;
+    private readonly DispatcherQueueTimer _debounce, _snackTimer, _elapsed;
+    private OrbMode _mode;
+    private DictationTarget _target;
+    private DateTime _listenStart;
     private List<NoteVm> _vms = [];
     private Action? _undo;
 
@@ -55,6 +59,10 @@ internal sealed partial class NotesPage : UserControl
         Editor.Closed += () => { EditorOverlay.Visibility = Visibility.Collapsed; Reload(); };
         Editor.Notice += s => ShowSnack(s, null);
 
+        Editor.MicPressed += () => { if (_host.Controller.IsListening) _host.Controller.StopManual(); else _host.Controller.StartManual(DictationTarget.EditorAppend); };
+        _elapsed = q.CreateTimer(); _elapsed.Interval = TimeSpan.FromMilliseconds(500); _elapsed.Tick += (_, _) => UpdateDock();
+        bool voice = view is NoteView.Notes;
+        Dock.Visibility = voice ? Visibility.Visible : Visibility.Collapsed;
         bool canCompose = view == NoteView.Notes;
         Composer.Visibility = canCompose ? Visibility.Visible : Visibility.Collapsed;
         MasonryPanel.SingleColumn = S.NotesListView;
@@ -70,14 +78,94 @@ internal sealed partial class NotesPage : UserControl
         Root.KeyboardAccelerators.Add(ctrlN); Root.KeyboardAccelerators.Add(ctrlShiftN); Root.KeyboardAccelerators.Add(ctrlF);
         Root.KeyDown += (_, e) => { if (e.Key == VirtualKey.Escape && _selected.Count > 0 && !Editor.IsOpen) { e.Handled = true; ClearSelection(); } };
 
-        Loaded += (_, _) => { _host.NotesChanged += OnNotesChanged; ActualThemeChanged += OnThemeChanged; Reload(); };
-        Unloaded += (_, _) => { _host.NotesChanged -= OnNotesChanged; ActualThemeChanged -= OnThemeChanged; };
+        Loaded += (_, _) =>
+        {
+            _host.NotesChanged += OnNotesChanged; ActualThemeChanged += OnThemeChanged;
+            _host.VoiceModeChanged += OnVoiceMode; _host.LevelChanged += Orb.PushLevel; _host.ToneHeard += OnToneHeard; _host.VoiceNoteSaved += OnVoiceNoteSaved;
+            Reload();
+            _mode = _host.Controller.IsListening ? OrbMode.Listening : OrbMode.Idle; _target = _host.Controller.CurrentTarget; ApplyMode();
+        };
+        Unloaded += (_, _) =>
+        {
+            _host.NotesChanged -= OnNotesChanged; ActualThemeChanged -= OnThemeChanged;
+            _host.VoiceModeChanged -= OnVoiceMode; _host.LevelChanged -= Orb.PushLevel; _host.ToneHeard -= OnToneHeard; _host.VoiceNoteSaved -= OnVoiceNoteSaved;
+            _elapsed.Stop();
+        };
     }
 
     public static Visibility Vis(bool v) => v ? Visibility.Visible : Visibility.Collapsed;
 
     private void OnNotesChanged() { if (!Editor.IsOpen) Reload(); }
     private void OnThemeChanged(FrameworkElement s, object e) { foreach (var v in _vms) v.ApplyTheme(Dark); }
+
+    // ---- voice -----------------------------------------------------------------------------------------------------
+
+    /// <summary>The window went to the background (or came back): the orb stops drawing and costs nothing.</summary>
+    public void SetActive(bool active) => Orb.Active = active;
+
+    public bool TryAppendToEditor(string text)
+    {
+        if (!Editor.IsOpen) return false;
+        Editor.AppendDictation(text);
+        return true;
+    }
+
+    private void Record_Click(object sender, RoutedEventArgs e)
+    {
+        if (_host.Controller.IsListening) _host.Controller.StopManual();
+        else if (_mode == OrbMode.Idle) _host.Controller.StartManual(DictationTarget.NewNote);
+    }
+
+    private void NewVoice_Click(object sender, RoutedEventArgs e) => Record_Click(sender, e);
+
+    private void OnVoiceMode(OrbMode mode, DictationTarget target)
+    {
+        _mode = mode; _target = target;
+        if (mode == OrbMode.Listening) { _listenStart = DateTime.UtcNow; Orb.SetTone(null); }
+        Orb.Mode = mode;
+        ApplyMode();
+    }
+
+    private void OnToneHeard(string? tone) { Orb.SetTone(tone); Orb.Pulse(); }
+
+    private void OnVoiceNoteSaved(Note n)
+    {
+        ShowSnack(n.Tone != null ? $"Voice note saved. It sounded {n.Tone.ToLowerInvariant()}." : "Voice note saved", null);
+        Orb.Pulse(1f);
+    }
+
+    private void ApplyMode()
+    {
+        Orb.Mode = _mode;
+        bool toEditor = _target == DictationTarget.EditorAppend;
+        switch (_mode)
+        {
+            case OrbMode.Listening:
+                DockTitle.Text = "Listening"; DockHint.Text = _target == DictationTarget.Paste ? $"Release {_host.Settings.Hotkey} to paste it" : "Press stop when you are done";
+                RecordIcon.Glyph = "\uE71A"; RecordBtn.IsEnabled = _target != DictationTarget.Paste;
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(RecordBtn, "Stop recording");
+                _elapsed.Start();
+                break;
+            case OrbMode.Thinking:
+                DockTitle.Text = "Thinking"; DockHint.Text = toEditor ? "Adding it to your note" : "Turning it into text"; RecordIcon.Glyph = ""; RecordBtn.IsEnabled = false; _elapsed.Stop();
+                break;
+            default:
+                DockTitle.Text = "Voice note";
+                DockHint.Text = $"Press record, or hold {_host.Settings.Hotkey} anywhere. Press it twice for hands-free.";
+                RecordIcon.Glyph = "\uE720"; RecordBtn.IsEnabled = true;
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(RecordBtn, "Record a voice note");
+                _elapsed.Stop();
+                break;
+        }
+        Editor.SetMicActive(_mode == OrbMode.Listening && toEditor);
+    }
+
+    private void UpdateDock()
+    {
+        if (_mode != OrbMode.Listening) return;
+        var s = (int)(DateTime.UtcNow - _listenStart).TotalSeconds;
+        DockTitle.Text = $"Listening  {s / 60}:{s % 60:00}";
+    }
 
     // ---- loading --------------------------------------------------------------------------------------------------
 
@@ -100,7 +188,6 @@ internal sealed partial class NotesPage : UserControl
         PinnedHeader.Visibility = PinnedGrid.Visibility = pinned.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         OthersHeader.Visibility = pinned.Count > 0 && others.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         OthersGrid.Visibility = others.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ClearSearch.Visibility = SearchBox.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdateSelectionBar();
         ShowEmptyState(_vms.Count == 0);
     }
@@ -127,7 +214,6 @@ internal sealed partial class NotesPage : UserControl
     // ---- search and filters ------------------------------------------------------------------------------------------
 
     private void Search_TextChanged(object sender, TextChangedEventArgs e) { _debounce.Stop(); _debounce.Start(); }
-    private void ClearSearch_Click(object sender, RoutedEventArgs e) { SearchBox.Text = ""; Reload(); }
     private void Filter_Click(object sender, RoutedEventArgs e) => Reload();
 
     private void ViewToggle_Click(object sender, RoutedEventArgs e)
@@ -180,7 +266,6 @@ internal sealed partial class NotesPage : UserControl
         Reload();
     }
 
-    private void NewVoice_Click(object sender, RoutedEventArgs e) => ShowSnack("Voice notes are coming in the next step.", null);
 
     private void Scrim_Tapped(object sender, TappedRoutedEventArgs e) => Editor.Close();
     private void Editor_Tapped(object sender, TappedRoutedEventArgs e) => e.Handled = true;

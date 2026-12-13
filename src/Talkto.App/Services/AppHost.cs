@@ -3,6 +3,10 @@ using Microsoft.UI.Xaml;
 using Talkto.App.Views;
 using Talkto.Core.Hotkeys;
 using Talkto.Core.Notes;
+using Talkto.Core.Orb;
+using Talkto.Core.Text;
+using Windows.Win32;
+using Windows.Win32.Foundation;
 using Talkto.Core.Settings;
 using Talkto.Core.Storage;
 
@@ -50,8 +54,16 @@ internal sealed class AppHost : IDisposable
         Hook = new HotkeyHook(chord) { HandsFree = Settings.HandsFree };
         Models = new ModelManager(Engine);
         Controller = new DictationController(Hook, Audio, Engine, Models, new Paster(Tray.Handle), Store, () => Settings);
-        Controller.StateChanged += (s, m) => _ui.TryEnqueue(() => Pill.SetState(s, m));
-        Audio.Level += Pill.PushLevel;
+        Controller.StateChanged += (s, m) => _ui.TryEnqueue(() =>
+        {
+            VoiceModeChanged?.Invoke(s switch { PillState.Listening or PillState.HandsFree => OrbMode.Listening, PillState.Transcribing => OrbMode.Thinking, _ => OrbMode.Idle }, Controller.CurrentTarget);
+            // A recording made for the notes is shown by the orb, not the capsule (errors still use the capsule).
+            bool forNotes = Controller.CurrentTarget != DictationTarget.Paste && s is PillState.Listening or PillState.HandsFree or PillState.Transcribing or PillState.Done;
+            if (!forNotes) Pill.SetState(s, m);
+        });
+        Audio.Level += l => { Pill.PushLevel(l); LevelChanged?.Invoke(l); };
+        Controller.Transcribed += t => _ui.TryEnqueue(() => ToneHeard?.Invoke(t));
+        Controller.Deliver = DeliverAsync;
         Pill.RestingState = () => Controller.Paused ? PillState.Paused : PillState.Idle;
 
         Tray.OpenRequested += () => ShowMain(MainPage.Notes);
@@ -87,9 +99,64 @@ internal sealed class AppHost : IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Log.Info("startup: could not refresh the login entry: " + e.Message); }
     }
 
+    /// <summary>The orb's mode and where the recording goes (UI thread).</summary>
+    public event Action<OrbMode, DictationTarget>? VoiceModeChanged;
+    /// <summary>Microphone level 0..1 (audio thread).</summary>
+    public event Action<float>? LevelChanged;
+    /// <summary>The tone the speech model sensed in the last transcript, or null (UI thread).</summary>
+    public event Action<string?>? ToneHeard;
+    /// <summary>A voice note was saved (UI thread).</summary>
+    public event Action<Note>? VoiceNoteSaved;
+
     /// <summary>Raised on the UI thread after notes changed anywhere (a voice note arrived, another window edited one).</summary>
     public event Action? NotesChanged;
     public void RaiseNotesChanged() => _ui.TryEnqueue(() => NotesChanged?.Invoke());
+
+    private Task<bool> DeliverAsync(DictationTarget target, DictationResult r)
+    {
+        var done = new TaskCompletionSource<bool>();
+        if (!_ui.TryEnqueue(() =>
+        {
+            try { done.SetResult(DeliverToApp(target, r)); }
+            catch (Exception e) { done.SetException(e); }
+        })) done.SetResult(false);
+        return done.Task;
+    }
+
+    /// <summary>On the UI thread. True if the app took the text (a voice note, or the open editor), false to let it be pasted.</summary>
+    private bool DeliverToApp(DictationTarget target, DictationResult r)
+    {
+        var main = _main;
+        bool mainIsFocused = main != null && PInvoke.GetForegroundWindow() == new HWND(main.Hwnd);
+        if (target == DictationTarget.Paste && !mainIsFocused) return false;            // the usual case: paste into the other app
+        if (target == DictationTarget.NewNote) { CreateVoiceNote(r); return true; }
+        if (main != null && main.TryAcceptDictation(r.Text)) return true;               // the editor that is open takes it
+        if (target == DictationTarget.EditorAppend || main?.IsNotesPageShown == true && main.NoTextFieldFocused) { CreateVoiceNote(r); return true; }
+        return false;                                                                    // History, Settings...: paste into the text box that has focus
+    }
+
+    /// <summary>A note from a dictation: its words, the audio (a copy the note owns), how it sounded.</summary>
+    public Note CreateVoiceNote(DictationResult r)
+    {
+        string? audio = null;
+        if (r.AudioPath != null && File.Exists(r.AudioPath))
+        {
+            try
+            {
+                var dir = Path.Combine(Paths.AudioDir, "notes"); Directory.CreateDirectory(dir);
+                audio = Path.Combine(dir, Path.GetFileName(r.AudioPath));
+                File.Copy(r.AudioPath, audio, overwrite: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Info("notes: could not keep the recording: " + e.Message); audio = null; }
+        }
+        var note = Notes.Upsert(Note.Blank() with
+        {
+            Body = r.Text, EnrichText = r.EnrichText, Tone = r.Tone, AudioPath = audio, SourceDictationId = r.HistoryId > 0 ? r.HistoryId : null,
+        });
+        RaiseNotesChanged();
+        _ui.TryEnqueue(() => VoiceNoteSaved?.Invoke(note));
+        return note;
+    }
 
     /// <summary>Notes stay in the trash for 7 days, as in Keep; then they and their files go.</summary>
     private void PurgeOldTrash()

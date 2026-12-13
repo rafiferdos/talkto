@@ -8,6 +8,8 @@ using Talkto.App.Services;
 using Talkto.Core.Engine;
 using Talkto.Core.Export;
 using Talkto.Core.Storage;
+using Talkto.Core.Text;
+using Talkto.App.Views.Notes;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace Talkto.App.Views;
@@ -81,15 +83,28 @@ internal sealed partial class HistoryPage : UserControl
     private void ShowDetail(HistoryItem? item)
     {
         bool has = item != null;
-        CopyButton.IsEnabled = ExportButton.IsEnabled = has && item!.Record.Status == "ok";
+        CopyButton.IsEnabled = ExportButton.IsEnabled = NoteButton.IsEnabled = has && item!.Record.Status == "ok";
         DeleteButton.IsEnabled = has;
-        if (item == null) { Meta.Text = ""; Body.Text = "Select a dictation to see it here."; TagsText.Text = ""; return; }
+        if (item == null) { Meta.Text = ""; Body.Text = "Select a dictation to see it here."; TagsText.Text = ""; Sound.Visibility = Visibility.Collapsed; SoundChips.Children.Clear(); AccentText.Text = ""; return; }
 
         var r = item.Record;
         Meta.Text = $"{item.Subtitle} · {EngineModels.DisplayName(r.Model)} model · {r.LatencyMs / 1000.0:0.0} s to finish";
         Body.Text = r.Status == "ok" ? r.Text : item.Preview;
         var tags = r.Tags.Where(t => !t.StartsWith("emphasis:", StringComparison.Ordinal)).ToList();
-        TagsText.Text = tags.Count > 0 ? "Tone: " + string.Join(", ", tags) : "";
+        // How it sounded: the stored annotated text, drawn with tone, emphasis, pauses and sounds.
+        var parsed = AnnotatedTranscript.Parse(r.Status == "ok" ? r.RawText : null);
+        Sound.Visibility = parsed.HasAnnotations ? Visibility.Visible : Visibility.Collapsed;
+        if (parsed.HasAnnotations) ToneRender.Fill(SoundPara, SoundChips, AccentText, parsed, ActualTheme == ElementTheme.Dark);
+        else { SoundChips.Children.Clear(); AccentText.Text = ""; }
+        TagsText.Text = !parsed.HasAnnotations && r.Status == "ok" && r.Model != "kitten-asr-small-enhanced" && r.Model != "kitten-asr-medium-enhanced" ? "This model does not sense tone." : "";
+    }
+
+    private void SaveNote_Click(object sender, RoutedEventArgs e)
+    {
+        if (List.SelectedItem is not HistoryItem item) return;
+        var r = item.Record;
+        _host.CreateVoiceNote(new DictationResult(r.Text, r.RawText, AnnotatedTranscript.Parse(r.RawText).DominantTone, r.AudioPath, r.DurationMs, r.Id));
+        Tell(InfoBarSeverity.Success, "Saved as a note. Find it on the Notes page.");
     }
 
     private void Copy_Click(object sender, RoutedEventArgs e)

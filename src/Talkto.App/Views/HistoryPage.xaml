@@ -46,6 +46,7 @@
             </Grid.RowDefinitions>
 
             <CommandBar x:Name="Actions" DefaultLabelPosition="Right" HorizontalAlignment="Left" Background="Transparent" IsOpen="False">
+                <AppBarButton x:Name="NoteButton" Icon="Add" Label="Save as note" Click="SaveNote_Click" />
                 <AppBarButton x:Name="CopyButton" Icon="Copy" Label="Copy" Click="Copy_Click" />
                 <AppBarButton x:Name="ExportButton" Icon="Save" Label="Export to Markdown" Click="Export_Click" />
                 <AppBarButton x:Name="DeleteButton" Icon="Delete" Label="Delete" Click="Delete_Click" />
@@ -69,7 +70,14 @@
                         <TextBlock x:Name="Body" IsTextSelectionEnabled="True" TextWrapping="Wrap"
                                    Style="{StaticResource BodyTextBlockStyle}" FontSize="16" />
                     </ScrollViewer>
-                    <TextBlock x:Name="TagsText" Grid.Row="2" Style="{StaticResource SecondaryTextStyle}" />
+                    <StackPanel Grid.Row="2" Spacing="8">
+                        <RichTextBlock x:Name="Sound" TextWrapping="Wrap" FontSize="14" LineHeight="26" IsTextSelectionEnabled="True" Visibility="Collapsed">
+                            <Paragraph x:Name="SoundPara" />
+                        </RichTextBlock>
+                        <StackPanel x:Name="SoundChips" Orientation="Horizontal" Spacing="6" />
+                        <TextBlock x:Name="AccentText" Style="{StaticResource SecondaryTextStyle}" />
+                        <TextBlock x:Name="TagsText" Style="{StaticResource SecondaryTextStyle}" />
+                    </StackPanel>
                 </Grid>
             </Border>
         </Grid>
