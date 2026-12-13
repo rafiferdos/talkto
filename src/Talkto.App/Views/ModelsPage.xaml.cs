@@ -21,7 +21,6 @@ internal sealed class ModelItem(ModelInfo info) : INotifyPropertyChanged
     public string Blurb => info.Blurb;
     public bool Tones => info.Tones;
     public string Facts => $"{info.Languages}  ·  Licence: {info.License}" + (info.Memory.Length > 0 ? $"  ·  About {info.Memory} of memory while loaded" : "");
-    public CancellationTokenSource? Cts { get; set; }
 
     private ModelState _state; private bool _active; private double _fraction; private bool _fractionKnown; private long _bytes; private string _error = "";
     public ModelState State { get => _state; set { _state = value; Refresh(); } }
@@ -65,8 +64,14 @@ internal sealed partial class ModelsPage : UserControl
         _host = host;
         InitializeComponent();
         foreach (var m in ModelCatalog.All) Items.Add(new ModelItem(m) { State = ModelCatalog.IsSupported(m) ? ModelState.NotDownloaded : ModelState.Unavailable });
-        Loaded += async (_, _) => { _host.Models.Changed += OnModelsChanged; await _host.Models.RefreshAsync(); Sync(); };
-        Unloaded += (_, _) => _host.Models.Changed -= OnModelsChanged;
+        Loaded += async (_, _) =>
+        {
+            _host.Models.Changed += OnModelsChanged; _host.Models.DownloadProgressed += OnProgress; _host.Models.DownloadEnded += OnEnded;
+            foreach (var i in Items.Where(i => _host.Models.IsDownloading(i.Info.Id)))   // a download that went on while you were elsewhere
+            { i.State = ModelState.Downloading; if (_host.Models.ProgressOf(i.Info.Id) is { } p) i.Report(p); }
+            await _host.Models.RefreshAsync(); Sync();
+        };
+        Unloaded += (_, _) => { _host.Models.Changed -= OnModelsChanged; _host.Models.DownloadProgressed -= OnProgress; _host.Models.DownloadEnded -= OnEnded; };
         Sync();
     }
 
@@ -88,31 +93,30 @@ internal sealed partial class ModelsPage : UserControl
         DiskText.Text = ModelManager.DiskUsage() is > 0 and var used ? $"Downloaded models use {used / (double)(1L << 30):0.0} GB on this PC." : "No models downloaded yet.";
     }
 
-    private async void Primary_Click(object sender, RoutedEventArgs e)
+    private void Primary_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not ModelItem item) return;
         switch (item.State)
         {
-            case ModelState.Downloading: item.Cts?.Cancel(); break;
+            case ModelState.Downloading: _host.Models.Cancel(item.Info.Id); break;
             case ModelState.Ready: _host.Settings.Model = item.Info.Id; _host.SaveSettings(); Sync(); break;
-            case ModelState.NotDownloaded: await DownloadAsync(item); break;
+            case ModelState.NotDownloaded:
+                item.Error = ""; item.ResetProgress(); item.State = ModelState.Downloading;
+                _host.Models.StartDownload(item.Info.Id);
+                break;
         }
     }
 
-    private async Task DownloadAsync(ModelItem item)
+    private void OnProgress(string id, DownloadProgress p) => DispatcherQueue.TryEnqueue(() => { if (Items.FirstOrDefault(i => i.Info.Id == id) is { } item) { item.State = ModelState.Downloading; item.Report(p); } });
+
+    private void OnEnded(string id, string? error) => DispatcherQueue.TryEnqueue(() =>
     {
-        item.Error = ""; item.ResetProgress(); item.State = ModelState.Downloading;
-        item.Cts = new CancellationTokenSource();
-        try
-        {
-            await _host.Models.PullAsync(item.Info.Id, new Progress<DownloadProgress>(item.Report), item.Cts.Token);
-            // The first model you get becomes the one in use, so dictation works straight away.
-            if (!_host.Models.IsInstalled(EngineModels.FromChoice(_host.Settings.Model))) { _host.Settings.Model = item.Info.Id; _host.SaveSettings(); }
-        }
-        catch (OperationCanceledException) { item.Error = "Download paused. Press Download to continue where it stopped."; }
-        catch (EngineException ex) { item.Error = ex.Message; }
-        finally { item.Cts?.Dispose(); item.Cts = null; item.State = ModelState.NotDownloaded; Sync(); }
-    }
+        if (Items.FirstOrDefault(i => i.Info.Id == id) is not { } item) return;
+        item.State = ModelState.NotDownloaded; item.Error = error ?? "";
+        // The first model you get becomes the one in use, so dictation works straight away.
+        if (error == null && !_host.Models.IsInstalled(EngineModels.FromChoice(_host.Settings.Model))) { _host.Settings.Model = id; _host.SaveSettings(); }
+        Sync();
+    });
 
     private async void Remove_Click(object sender, RoutedEventArgs e)
     {

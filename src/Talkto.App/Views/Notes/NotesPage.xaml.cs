@@ -92,6 +92,7 @@ internal sealed partial class NotesPage : UserControl
             _host.NotesChanged -= OnNotesChanged; ActualThemeChanged -= OnThemeChanged;
             _host.VoiceModeChanged -= OnVoiceMode; _host.LevelChanged -= Orb.PushLevel; _host.ToneHeard -= OnToneHeard; _host.VoiceNoteSaved -= OnVoiceNoteSaved;
             _elapsed.Stop();
+            Editor.Close();   // saves what was typed and drops a note left empty, even if you navigated away mid-edit
         };
     }
 

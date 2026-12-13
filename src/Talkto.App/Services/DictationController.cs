@@ -39,7 +39,8 @@ internal sealed class DictationController : IDisposable
     private readonly Func<AppSettings> _settings;
     private readonly Lazy<AiCleanupClient> _ai = new(() => new AiCleanupClient(new HttpClient())); // off by default: don't build it until used
     private static readonly byte[] SilentWav = WavWriter.ToWavBytes(new byte[WavWriter.BytesPerSecond * 3 / 10]); // warm-up clip, 0.3 s
-    private readonly Channel<HotkeyAction> _events = Channel.CreateUnbounded<HotkeyAction>();
+    private readonly record struct Evt(HotkeyAction Action, DictationTarget Target = DictationTarget.Paste);
+    private readonly Channel<Evt> _events = Channel.CreateUnbounded<Evt>();
     private readonly SemaphoreSlim _pipeline = new(1, 1);
     private readonly CancellationTokenSource _cts = new();
     private DateTime _lastEngineUseUtc = DateTime.MinValue;
@@ -56,7 +57,6 @@ internal sealed class DictationController : IDisposable
 
     /// <summary>Where the recording that is running (or ran last) will go. Hotkey recordings are always <see cref="DictationTarget.Paste"/>.</summary>
     public volatile DictationTarget CurrentTarget;
-    private volatile DictationTarget _nextTarget;
 
     /// <summary>
     /// Offers the finished text to the app itself before pasting. Return true if it was taken (saved as a note); false to paste as usual.
@@ -68,17 +68,17 @@ internal sealed class DictationController : IDisposable
     public event Action<string?>? Transcribed;
 
     /// <summary>The record button in the app: same pipeline as the hotkey, but the text goes to a note.</summary>
-    public void StartManual(DictationTarget target) { _nextTarget = target; _events.Writer.TryWrite(HotkeyAction.Start); }
-    public void StopManual() => _events.Writer.TryWrite(HotkeyAction.Stop);
+    public void StartManual(DictationTarget target) => _events.Writer.TryWrite(new Evt(HotkeyAction.Start, target));
+    public void StopManual() => _events.Writer.TryWrite(new Evt(HotkeyAction.Stop));
     public bool IsListening => _listening;
 
     public DictationController(HotkeyHook hook, AudioCapture audio, EngineHost engine, ModelManager models, Paster paster, DictationStore store, Func<AppSettings> settings)
     {
         (_hook, _audio, _engine, _models, _paster, _store, _settings) = (hook, audio, engine, models, paster, store, settings);
-        _hook.Action += a => _events.Writer.TryWrite(a);   // never block the keyboard hook
+        _hook.Action += a => _events.Writer.TryWrite(new Evt(a));   // never block the keyboard hook
         // Hitting the recording limit or losing the mic: stop and process what was captured so far.
-        _audio.LimitReached += () => { _micNote = "Recording limit reached"; _events.Writer.TryWrite(HotkeyAction.Stop); };
-        _audio.DeviceLost += why => { _micNote = "Mic disconnected"; Log.Info("audio: " + why); _events.Writer.TryWrite(HotkeyAction.Stop); };
+        _audio.LimitReached += () => { _micNote = "Recording limit reached"; _events.Writer.TryWrite(new Evt(HotkeyAction.Stop)); };
+        _audio.DeviceLost += why => { _micNote = "Mic disconnected"; Log.Info("audio: " + why); _events.Writer.TryWrite(new Evt(HotkeyAction.Stop)); };
         _ = Task.Run(LoopAsync);
     }
 
@@ -88,14 +88,14 @@ internal sealed class DictationController : IDisposable
         {
             try
             {
-                await foreach (var a in _events.Reader.ReadAllAsync(_cts.Token))
+                await foreach (var ev in _events.Reader.ReadAllAsync(_cts.Token))
                 {
                     try
                     {
-                        switch (a)
+                        switch (ev.Action)
                         {
-                            case HotkeyAction.Start: OnStart(false); break;
-                            case HotkeyAction.StartHandsFree: OnStart(true); break;
+                            case HotkeyAction.Start: OnStart(false, ev.Target); break;
+                            case HotkeyAction.StartHandsFree: OnStart(true, DictationTarget.Paste); break;
                             case HotkeyAction.Stop: OnStop(); break;
                             case HotkeyAction.Cancel: OnCancel(); break;
                         }
@@ -117,9 +117,8 @@ internal sealed class DictationController : IDisposable
         Emit(PillState.Error, "Recording failed: " + e.Message);
     }
 
-    private void OnStart(bool handsFree)
+    private void OnStart(bool handsFree, DictationTarget target)
     {
-        var target = _nextTarget; _nextTarget = DictationTarget.Paste;   // a manual start names its target once; the hotkey is always Paste
         if (Paused || _hook.Recording || _listening) { if (handsFree) _hook.EndHandsFree(); return; }
         if (!ModelReady())
         {   // fail before recording: speaking for ten seconds and then being told there is no model would be worse
@@ -143,7 +142,8 @@ internal sealed class DictationController : IDisposable
         var id = EngineModels.FromChoice(_settings().Model);
         if (!_models.IsInstalled(id))
         {   // the cached answer may be old (a download just finished elsewhere): ask the engine once before refusing
-            try { _models.RefreshAsync().Wait(TimeSpan.FromSeconds(3)); } catch (AggregateException) { }
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            try { _models.RefreshAsync(limit.Token).Wait(); } catch (AggregateException) { }   // a hung `multimodal list` is killed after 3 s
         }
         if (_models.IsInstalled(id)) return true;
         Emit(PillState.NoModel, _models.AnyInstalled ? $"{EngineModels.DisplayName(id)} isn't downloaded. Click to choose a model." : "No speech model yet. Click to download one.");
@@ -335,13 +335,13 @@ internal sealed class DictationController : IDisposable
     }
 
     /// <summary>Stops a hands-free recording and pastes it (the capsule was clicked). Goes through the same channel as the keys.</summary>
-    public void StopHandsFree() => _events.Writer.TryWrite(HotkeyAction.Stop);
+    public void StopHandsFree() => _events.Writer.TryWrite(new Evt(HotkeyAction.Stop));
 
     /// <summary>Pausing goes through the same channel as the hotkey so only the loop thread touches the microphone.</summary>
     public void SetPaused(bool paused)
     {
         Paused = paused;
-        if (paused) _events.Writer.TryWrite(HotkeyAction.Cancel);
+        if (paused) _events.Writer.TryWrite(new Evt(HotkeyAction.Cancel));
         Emit(paused ? PillState.Paused : PillState.Idle, null);
     }
 

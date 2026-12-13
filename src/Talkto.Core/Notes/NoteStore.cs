@@ -87,10 +87,17 @@ public sealed class NoteStore : IDisposable
             }
             else
             {
-                Run(tx, """
+                int changed = Exec(tx, """
                     UPDATE notes SET title=$t,body=$b,kind=$k,color=$c,pinned=$p,archived=$a,trashed_utc=$tr,updated_utc=$up,
                       source_dictation_id=$sd,audio_path=$au,enrich_text=$en,tone=$tn WHERE id=$id
                     """, [.. Params(n, color, now), ("$id", id)]);
+                if (changed == 0)
+                {   // the note was deleted or purged while it was open for editing: keep the user's work as a new note instead of failing
+                    id = Scalar(tx, """
+                        INSERT INTO notes(title,body,kind,color,pinned,archived,trashed_utc,created_utc,updated_utc,source_dictation_id,audio_path,enrich_text,tone)
+                        VALUES($t,$b,$k,$c,$p,$a,$tr,$cr,$up,$sd,$au,$en,$tn); SELECT last_insert_rowid();
+                        """, Params(n, color, now)) is long l2 ? l2 : 0;
+                }
             }
 
             Run(tx, "DELETE FROM note_items WHERE note_id=$id", [("$id", id)]);
@@ -139,6 +146,21 @@ public sealed class NoteStore : IDisposable
     public IReadOnlyList<string> PurgeTrash(TimeSpan age, DateTime? nowUtc = null) =>
         DeleteWhere("trashed_utc IS NOT NULL AND trashed_utc < $a", ("$a", Iso((nowUtc ?? DateTime.UtcNow) - age)));
 
+    /// <summary>Of these files, the ones no note refers to any more (safe for the caller to delete).</summary>
+    public IReadOnlyList<string> Unreferenced(IEnumerable<string> paths)
+    {
+        lock (_gate) return paths.Where(p => !IsReferenced(null, p)).ToList();
+    }
+
+    private bool IsReferenced(SqliteTransaction? tx, string path)
+    {
+        using var c = _db.CreateCommand();
+        c.Transaction = tx;
+        c.CommandText = "SELECT EXISTS(SELECT 1 FROM notes WHERE audio_path=$p) OR EXISTS(SELECT 1 FROM note_images WHERE path=$p)";
+        c.Parameters.AddWithValue("$p", path);
+        return Convert.ToInt32(c.ExecuteScalar(), CultureInfo.InvariantCulture) != 0;
+    }
+
     private IReadOnlyList<string> DeleteWhere(string where, params (string, object?)[] ps)
     {
         lock (_gate)
@@ -148,6 +170,8 @@ public sealed class NoteStore : IDisposable
             files.AddRange(Strings(tx, $"SELECT audio_path FROM notes WHERE {where} AND audio_path IS NOT NULL", ps));
             files.AddRange(Strings(tx, $"SELECT path FROM note_images WHERE note_id IN (SELECT id FROM notes WHERE {where})", ps));
             Run(tx, $"DELETE FROM notes WHERE {where}", ps);
+            // a file that a surviving note still points at (two notes made from one recording) must not be deleted
+            files = files.Where(f => !IsReferenced(tx, f)).ToList();
             tx.Commit();
             return files;
         }
@@ -257,10 +281,12 @@ public sealed class NoteStore : IDisposable
         foreach (var (n, v) in ps) c.Parameters.AddWithValue(n, v ?? DBNull.Value);
     }
 
-    private void Run(SqliteTransaction tx, string sql, IEnumerable<(string, object?)> ps)
+    private void Run(SqliteTransaction tx, string sql, IEnumerable<(string, object?)> ps) => Exec(tx, sql, ps);
+
+    private int Exec(SqliteTransaction tx, string sql, IEnumerable<(string, object?)> ps)
     {
         using var c = _db.CreateCommand();
-        c.Transaction = tx; c.CommandText = sql; Bind(c, ps); c.ExecuteNonQuery();
+        c.Transaction = tx; c.CommandText = sql; Bind(c, ps); return c.ExecuteNonQuery();
     }
 
     private object? Scalar(SqliteTransaction tx, string sql, IEnumerable<(string, object?)> ps)

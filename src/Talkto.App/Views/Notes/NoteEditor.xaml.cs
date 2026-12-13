@@ -163,7 +163,7 @@ internal sealed partial class NoteEditor : UserControl
             var n = Compose();
             if (n.IsEmpty)
             {
-                if (_note.Id != 0 && _host != null) { AppHost.DeleteFiles(_host.Notes.DeletePermanently(_note.Id)); _host.RaiseNotesChanged(); }
+                if (_note.Id != 0 && _host != null) { _host.Notes.Trash(_note.Id); _host.RaiseNotesChanged(); Notice?.Invoke("Empty note moved to the trash"); }   // not deleted for good: a labelled or coloured note whose text was cleared can still be restored
             }
             else if (_dirty || _note.Id == 0) Save();
         }
@@ -205,7 +205,17 @@ internal sealed partial class NoteEditor : UserControl
         if (_loading || _host == null || Trashed) return;
         var n = Compose();
         if (n.IsEmpty && _note.Id == 0) return;     // a new note stays unsaved until it has something in it
-        _note = _host.Notes.Upsert(n);
+        Note saved;
+        try { saved = _host.Notes.Upsert(n); }
+        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException)
+        {   // keep the text in the editor and say so, rather than crashing and losing it
+            Log.Info("notes: could not save: " + ex.Message);
+            Notice?.Invoke("Couldn't save this note: " + ex.Message);
+            return;
+        }
+        // pictures taken out of the note: their files go too, unless another note (a copy) still uses them
+        AppHost.DeleteFiles(_host.Notes.Unreferenced(_note.Images.Except(saved.Images)));
+        _note = saved;
         _dirty = false;
         EditedText.Text = EditedLabel(_note.UpdatedUtc);
         _host.RaiseNotesChanged();
@@ -364,13 +374,7 @@ internal sealed partial class NoteEditor : UserControl
     {
         if (_host == null) return;
         Save();
-        var c = Compose() with
-        {
-            Id = 0, Title = TitleBox.Text.Trim().Length > 0 ? TitleBox.Text.Trim() + " (copy)" : "", Pinned = false, Archived = false, TrashedUtc = null,
-            AudioPath = null, SourceDictationId = null,
-            Images = _images.Select(i => { try { return ImageStore.Copy(i.Path); } catch (IOException) { return ""; } }).Where(p => p.Length > 0).ToList(),
-        };
-        _host.Notes.Upsert(c); _host.RaiseNotesChanged();
+        _host.Notes.Upsert(NoteActions.Duplicate(Compose())); _host.RaiseNotesChanged();
         Notice?.Invoke("Copy made");
     }
 
@@ -522,8 +526,7 @@ internal sealed partial class NoteEditor : UserControl
     private void RemoveImage_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not ImageVm img) return;
-        _images.Remove(img); RefreshChrome(); Dirty();
-        // the file is deleted when the note is saved without it... but only if no other note uses it (copies get their own files), so it is safe to leave for the trash purge
+        _images.Remove(img); RefreshChrome(); Dirty();   // the file is deleted when the note is saved without it (see Save)
     }
 
     // ---- voice note -------------------------------------------------------------------------------------------------

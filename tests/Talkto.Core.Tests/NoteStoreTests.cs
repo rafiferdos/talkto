@@ -152,6 +152,36 @@ public sealed class NoteStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_file_two_notes_share_is_not_reported_for_deletion_until_the_last_one_goes()
+    {
+        using var s = Open();
+        var a = s.Upsert(N("a") with { AudioPath = "shared.wav", Images = ["p.png"] });
+        var b = s.Upsert(N("b") with { AudioPath = "shared.wav", Images = ["p.png"] });
+        Assert.Empty(s.DeletePermanently(a.Id));
+        Assert.Equal(["p.png", "shared.wav"], s.DeletePermanently(b.Id).OrderBy(x => x));
+    }
+
+    [Fact]
+    public void Saving_a_note_that_was_deleted_meanwhile_keeps_the_work_as_a_new_note()
+    {
+        using var s = Open();
+        var n = s.Upsert(N("draft") with { Items = [new(0, "x", false)], Labels = ["l"] });
+        s.DeletePermanently(n.Id);
+        var back = s.Upsert(n with { Title = "draft v2" });
+        Assert.NotEqual(n.Id, back.Id);
+        Assert.Equal("draft v2", back.Title);
+        Assert.Equal(["x"], back.Items.Select(i => i.Text));
+    }
+
+    [Fact]
+    public void Unreferenced_lists_only_files_no_note_uses()
+    {
+        using var s = Open();
+        s.Upsert(N("a") with { Images = ["keep.png"] });
+        Assert.Equal(["gone.png"], s.Unreferenced(["keep.png", "gone.png"]));
+    }
+
+    [Fact]
     public void The_trash_purge_only_takes_notes_older_than_the_age()
     {
         using var s = Open();

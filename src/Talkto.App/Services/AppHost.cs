@@ -144,8 +144,8 @@ internal sealed class AppHost : IDisposable
             try
             {
                 var dir = Path.Combine(Paths.AudioDir, "notes"); Directory.CreateDirectory(dir);
-                audio = Path.Combine(dir, Path.GetFileName(r.AudioPath));
-                File.Copy(r.AudioPath, audio, overwrite: true);
+                audio = Path.Combine(dir, Path.GetFileNameWithoutExtension(r.AudioPath) + "-" + Guid.NewGuid().ToString("N")[..6] + ".wav");   // every note owns its own copy
+                File.Copy(r.AudioPath, audio);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Info("notes: could not keep the recording: " + e.Message); audio = null; }
         }

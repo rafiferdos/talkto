@@ -20,6 +20,47 @@ internal sealed class ModelManager
 
     public ModelManager(EngineHost engine) => _engine = engine;
 
+    private readonly Dictionary<string, (CancellationTokenSource Cts, DownloadProgress Last)> _active = [];
+
+    /// <summary>A download's progress (any thread). Downloads belong to the manager, not to a page, so leaving the Models page never loses one.</summary>
+    public event Action<string, DownloadProgress>? DownloadProgressed;
+    /// <summary>A download finished: the model id and an error message, or null if it succeeded (any thread).</summary>
+    public event Action<string, string?>? DownloadEnded;
+
+    public bool IsDownloading(string id) { lock (_gate) return _active.ContainsKey(id); }
+    public DownloadProgress? ProgressOf(string id) { lock (_gate) return _active.TryGetValue(id, out var a) ? a.Last : null; }
+    public void Cancel(string id) { lock (_gate) { if (_active.TryGetValue(id, out var a)) a.Cts.Cancel(); } }
+
+    private sealed class Callback(Action<DownloadProgress> act) : IProgress<DownloadProgress> { public void Report(DownloadProgress v) => act(v); }
+
+    /// <summary>Starts a download in the background (does nothing if that model is already downloading).</summary>
+    public void StartDownload(string id)
+    {
+        CancellationTokenSource cts;
+        lock (_gate)
+        {
+            if (_active.ContainsKey(id)) return;
+            cts = new CancellationTokenSource();
+            _active[id] = (cts, new DownloadProgress(0, null));
+        }
+        _ = Task.Run(async () =>
+        {
+            string? error = null;
+            try
+            {
+                await PullAsync(id, new Callback(p => { lock (_gate) { if (_active.ContainsKey(id)) _active[id] = (cts, p); } DownloadProgressed?.Invoke(id, p); }), cts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) { error = "Download paused. Press Download to continue where it stopped."; }
+            catch (EngineException e) { error = e.Message; }
+            finally
+            {
+                lock (_gate) _active.Remove(id);
+                cts.Dispose();
+                DownloadEnded?.Invoke(id, error);
+            }
+        });
+    }
+
     /// <summary>Raised (on any thread) after the installed set changed.</summary>
     public event Action? Changed;
 

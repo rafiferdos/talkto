@@ -22,7 +22,7 @@ function Expand([string]$s) { foreach ($k in $vars.Keys) { $s = $s.Replace('${' 
 function Step([object[]]$cmd) {
     $a = @($cmd | ForEach-Object { Expand $_ })
     # MSVC C1128 (too many sections) hits server.cc without /bigobj; the recipe's configure step does not pass it.
-    if ($a[0] -eq 'cmake' -and $a -contains '--preset') { $a += '-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /GR /bigobj' }
+    if ($a[0] -eq 'cmake' -and $a -contains '--preset') { $a += @('-S', $vars.root.Replace('\', '/'), '-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /GR /bigobj') }
     Write-Host ">> $($a -join ' ')" -ForegroundColor Cyan
     & $a[0] @($a | Select-Object -Skip 1)
     if ($LASTEXITCODE -ne 0) { throw "$($a[0]) failed with exit code $LASTEXITCODE" }
