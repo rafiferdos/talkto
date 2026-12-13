@@ -129,8 +129,29 @@ public class ModelCatalogTests
     [Fact]
     public void Models_whose_runner_is_built_work_and_the_rest_say_why_not()
     {
-        foreach (var m in ModelCatalog.All.Where(m => m.Runner is "kitten-asr" or "whisper")) Assert.Null(ModelCatalog.UnavailableReason(m));
-        foreach (var m in ModelCatalog.All.Where(m => m.Runner is not ("kitten-asr" or "whisper"))) Assert.False(string.IsNullOrWhiteSpace(ModelCatalog.UnavailableReason(m)));
+        foreach (var m in ModelCatalog.All.Where(m => m.Runner is "kitten-asr" or "whisper" or "gguf-asr")) Assert.Null(ModelCatalog.UnavailableReason(m));
+        foreach (var m in ModelCatalog.All.Where(m => m.Runner is not ("kitten-asr" or "whisper" or "gguf-asr"))) Assert.False(string.IsNullOrWhiteSpace(ModelCatalog.UnavailableReason(m)));
+    }
+
+    [Fact]
+    public async Task Qwen3_is_asked_for_plain_json_because_it_rejects_the_verbose_format()
+    {
+        var h = new FakeHandlerForCatalog();
+        var c = new EngineClient(new HttpClient(h), "http://x");
+        await c.TranscribeAsync(new byte[] { 1 }, "qwen3-asr", 5, CancellationToken.None);
+        Assert.Contains("name=response_format", h.Body);
+        Assert.DoesNotContain("verbose_json", h.Body);
+        Assert.Contains("qwen3-asr:q4_k", h.Body);
+    }
+
+    private sealed class FakeHandlerForCatalog : HttpMessageHandler
+    {
+        public string Body = "";
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            Body = await r.Content!.ReadAsStringAsync(ct);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("""{"text":"hi"}""") };
+        }
     }
 
     [Fact]
