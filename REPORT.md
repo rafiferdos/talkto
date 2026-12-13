@@ -171,3 +171,66 @@ You called the old floating pill bad (always-on-screen grey rectangle, tiny bars
 - CPU while listening (needs a held hotkey; blocked for the same reason).
 - No soft shadow: on a near-black window the capsule separates from the page by its 1 px hairline only.
 - My test dictations went into your real History for a while; I removed exactly those rows (and their audio) and left your own dictations (ids 1 to 10).
+
+## 12. Notes, voice notes, orb, models (2026-12-13)
+
+Everything below was measured on this PC (Ryzen 7700, AMD integrated graphics, 100 Hz screen, Windows 11) with the installed Native AOT build unless stated.
+
+### What was verified on screen (the AOT build, scratch data folder, test audio as the microphone)
+- Notes grid with Keep-style colours in light and dark, pinned and other sections, checklists with ticked items struck through, label chips, tone chip, search, list/grid toggle, labels in the rail, create a note with autosave, the editor sheet for text notes and voice notes.
+- Record dock: record, stop, "Thinking", a voice note appears with its recording and tone chip. The recording plays (0:01 / 0:09 and a pause icon seen), "How it sounded" shows tinted words, bold emphasis, a pause mark, a "laugh" chip, the tone chip and the accent.
+- Hands-free (double tap, other key in between, tap to stop): pasted 4 of 4 with the clipboard restored, then once more with a capsule screenshot ("Hands-free", moving line, timer).
+- Models page: remove, download with live progress (45 MB of 339 MB seen), cancel, resume, finish; a model downloaded after the engine started worked without a restart.
+
+### Models (same 10 s clip, English, CPU; warm = second and third request)
+| Model | Download | First request | Warm | Tone sensing | Note |
+|---|---|---|---|---|---|
+| Kitten Tiny int4 | 339 MB | 1.26 s | 0.52 to 0.56 s | no | "3 o'clock" correct |
+| Kitten Small int4 | 583 MB | 2.59 s | 1.23 to 1.62 s | yes | "3:00 clock" (known) |
+| Kitten Medium int4 | 1.4 GB | 5.32 s | 2.72 to 2.80 s | yes | added a stray "Thank you." |
+| Parakeet v3 q4_k | 364 MB | 0.85 s | **0.31 to 0.33 s** | no | fastest, "3 o'clock" correct |
+| Qwen3 ASR q4_k | 511 MB | 1.80 s | 0.90 to 0.95 s | no | needs plain JSON ("three o'clock") |
+| Whisper Turbo q4_k | 475 MB | 8.78 s | 7.93 to 7.95 s | no | about real time on this CPU |
+
+Whisper and Parakeet/Qwen3 needed two extra engine runners, built from the engine's own recipes by `scripts/engine-runner.ps1` (about 5 MB each; sizes are the runner binaries, the weights are separate). The two Indic models are listed as "not available in this version" (no Windows runner recipe for the Nemo one, the multilingual one is gated).
+**These are single-clip numbers on a synthetic voice, not an accuracy benchmark.**
+
+### Orb (ComputeSharp.WinUI, pixel shader in C#, Native AOT)
+| | CPU | GPU |
+|---|---|---|
+| First spike, full refresh rate (100 Hz), every pixel computed | 17.4 % of one core | 24.6 to 26.8 % |
+| Final: pixels outside the ball skipped, frame limit 30 fps (at rest) | **0.7 % of one core** | **5.8 to 6.2 %** |
+60 fps (while you speak) is double the GPU figure; the orb stops drawing entirely when the window is in the background. Measured on the test bench window; the Notes page uses the same control at 112 px.
+
+### Resources and startup
+| | Before (section 4/11) | Now |
+|---|---|---|
+| Startup to "ready" (10 launches) | median 126 ms | **median 119 ms** (min 114, max 126) |
+| Idle CPU, no window | 0.00 % | **0.00 %** (30 s) |
+| Idle memory (talkto private) | 62 MB | **67 MB** (working set 111 MB; the engine router 16 MB) |
+| Install size | 199 MB | **227 MB** (app 207 MB, engine and two extra runners 20 MB) |
+| Tests | 96 | **167** (notes store and its upgrade, masonry, hands-free, orb maths, model catalog, tone parsing on a real response, note export) |
+
+### Problems found and fixed in this round
+- The test run opened the notes page but never refreshed: the editor control started "visible", so the page thought an editor was open (fixed).
+- `InlineUIContainer` throws inside a `TextBlock`; the annotated transcript uses a `RichTextBlock` (fixed).
+- A code review found nine issues, all fixed: two notes sharing one recording could delete each other's audio; saving a note deleted meanwhile crashed the autosave; an emptied note was deleted for good (now trashed); a queued manual start could steal a hotkey dictation's destination (the target now travels with its event); leaving the Models page lost a running download (downloads now belong to the manager); a hung `multimodal list` could stall the hotkey loop; removed pictures leaked files; closing the page mid-edit skipped the empty-note cleanup; a copy could crash on an access error.
+- All-"Calm" speech tinted every word; Calm is now the neutral voice and is not tinted.
+- Esc did not close an editor opened from a card (focus stayed on the card).
+- `pull` prints no progress when its output is redirected; progress is the growth of the model cache folder.
+- Safety: my first design review screenshot, taken when you had switched virtual desktops, captured your screen; I deleted that file at once and stopped driving the UI.
+
+### Not verified (do these yourself, or ask me to)
+- **The hold-to-talk paste into another app was not re-run after the controller changes** (`scripts\e2e.ps1` takes over the keyboard and focus, and you were using the PC). Hands-free into the test window passed earlier in this session, before the target and delivery changes. Run `powershell -STA -File scripts\e2e.ps1 -Runs 3` and tell me, or let me run it.
+- **Tone accuracy with real emotional speech**: the test voice is a neutral synthetic voice (it produced "Calm" and a pause mark). I have not heard Kitten label real anger or laughter. Only Small and Medium emit tone.
+- Real microphone use of the new record dock (the test hook replaced the microphone).
+- Dictating while talkto's Notes page is in front and an editor is open (code path reviewed, not exercised).
+- Image paste and drop into a note, the image picker, multi-select with batch actions, labels flyout inside the editor, Markdown export from a card, the undo bar's timing, trash purge after 7 days.
+- Animations were added and built but I did not film them; reduced motion, high contrast, Narrator and a second monitor were not tried.
+- The Notes window's own CPU and GPU with the real window open (the orb was measured on its test bench).
+- Whisper, Parakeet and Qwen3 were proven with the engine directly and through the catalog values, but not by downloading them through the in-app Models page (Tiny was).
+- A design review by the impeccable finish reviewer was not run (it needs screenshots I could not take safely).
+
+### Cleanup to know about
+- Testing put four models into your engine cache (Kitten Tiny 339 MB, Whisper Turbo q4_k 475 MB, Parakeet q4_k 364 MB, Qwen3 q4_k 511 MB, about 1.7 GB in `%LOCALAPPDATA%\multimodal\models`). They show as downloaded on the Models page; remove any you do not want there. Your active model (Medium) is unchanged.
+- Your History still holds only your own entries 1 to 10. The database was upgraded to schema 2 with a backup next to it (`talkto.db.v1.bak`).
